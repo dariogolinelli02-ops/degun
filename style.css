@@ -176,3 +176,20 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .ws img{width:140px;border-radius:14px;margin:14px 0 4px;box-shadow:0 14px 40px rgba(0,0,0,.6)}
 details summary{cursor:pointer;padding:6px 0}
 .kpi b{font-size:34px;white-space:nowrap}
+/* Start-Animation: Lens-Flare-Zündung */
+#intro{position:fixed;inset:0;z-index:200;background:#050302;overflow:hidden;animation:iOut .4s ease-in 1.25s forwards}
+#intro.skip{animation:iOut .22s ease-in forwards}
+.i-core{position:absolute;left:50%;top:58%;width:30px;height:30px;margin:-15px;border-radius:50%;background:radial-gradient(circle,#fff 0,#ffe6c2 25%,#ff8a1e 55%,transparent 72%);transform:scale(0);animation:iCore .6s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes iCore{0%{transform:scale(0);opacity:0}55%{transform:scale(3);opacity:1}100%{transform:scale(1.7);opacity:1}}
+.i-streak{position:absolute;left:0;right:0;top:58%;height:3px;margin-top:-1.5px;background:linear-gradient(90deg,transparent,#ffb15c 18%,#fff3dd 50%,#ffb15c 82%,transparent);box-shadow:0 0 18px 4px rgba(255,120,20,.7);transform:scaleX(0);animation:iStreak .5s cubic-bezier(.2,.8,.2,1) .22s forwards}
+@keyframes iStreak{to{transform:scaleX(1)}}
+.i-glow{position:absolute;left:50%;top:58%;width:150vw;height:90vh;transform:translate(-50%,-35%) scale(.3);background:radial-gradient(closest-side,rgba(255,110,10,.55),rgba(120,35,0,.25) 55%,transparent);opacity:0;animation:iGlow .9s ease-out .15s forwards}
+@keyframes iGlow{to{opacity:1;transform:translate(-50%,-35%) scale(1)}}
+.i-title{position:absolute;left:50%;top:44%;width:min(72vw,420px);transform:translate(-50%,-50%)}
+.i-title img{display:block;width:100%}
+.i-title .main{position:relative;transform:translateX(-130vw) skewX(-14deg);filter:blur(10px);animation:iSlide .55s cubic-bezier(.15,.9,.25,1.12) .42s forwards}
+@keyframes iSlide{70%{filter:blur(0)}100%{transform:none;filter:drop-shadow(0 0 16px rgba(255,110,10,.95))}}
+.i-title .ghost{position:absolute;left:0;top:0;opacity:0;transform:translateX(-130vw);animation:iGhost .75s ease-out forwards}
+.g1{--x:-12%;animation-delay:.45s!important}.g2{--x:-24%;animation-delay:.48s!important}
+@keyframes iGhost{0%{opacity:0;transform:translateX(-130vw)}45%{opacity:.45;transform:translateX(var(--x))}100%{opacity:0;transform:translateX(var(--x))}}
+@keyframes iOut{to{opacity:0;transform:scale(1.06);visibility:hidden}}
