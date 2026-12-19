@@ -5,6 +5,8 @@ const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const FIXED_TAGS = ['Kino', 'Zuhause', 'Unterwegs', 'Bei Drittperson'];
 const SERVICES = ['Netflix', 'Crunchyroll', 'Disney Plus', 'Sky', 'Amazon Prime Video', 'Apple TV Plus', 'Paramount Plus', 'blue TV'];
+const DEFAULT_KEY = '85b38dcbb75fe57d148733556984b557';
+const apiKey = () => S.apiKey || DEFAULT_KEY;
 const STATUS = { watchlist: 'Watchlist', watching: 'Am Schauen', seen: 'Gesehen' };
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,9 +81,9 @@ function toast(msg, btn, fn, ms = 3000) {
 
 /* ========= TMDB ========= */
 async function tmdb(path, params = {}) {
-  if (!S.apiKey) throw new Error('nokey');
+  if (!apiKey()) throw new Error('nokey');
   const u = new URL(API + path);
-  u.searchParams.set('api_key', S.apiKey);
+  u.searchParams.set('api_key', apiKey());
   u.searchParams.set('language', 'en-US');
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   const r = await fetch(u);
@@ -245,7 +247,7 @@ function openDetail(ref) {
   el._render = render;
   // frische Daten laden
   const it0 = items.get(id) || temp;
-  if (S.apiKey && navigator.onLine !== false) {
+  if (apiKey() && navigator.onLine !== false) {
     details(it0.media, it0.tmdbId).then(d => {
       const fresh = fromDetails(d, it0.media);
       const cur = items.get(id);
@@ -389,7 +391,7 @@ function openSearch() {
     <input type="search" id="q" placeholder="Film, Serie oder Anime…" autocomplete="off" enterkeyhint="search">
     <div id="sr" style="margin-top:12px"></div></div>`);
   const q = $('#q', el), out = $('#sr', el);
-  if (!S.apiKey) {
+  if (!apiKey()) {
     out.innerHTML = `<div class="empty">Zuerst den TMDB-Key unter Einstellungen eintragen.<br><br><button class="btn pri" data-gosettings>Zu den Einstellungen</button></div>`;
     $('[data-gosettings]', el).onclick = () => { closeSheet(el); setTab('settings'); };
     return;
@@ -675,7 +677,7 @@ function openImportStart() {
 }
 
 function openImportRun() {
-  if (!S.apiKey) { toast('Zuerst den TMDB-Key eintragen'); return; }
+  if (!apiKey()) { toast('Zuerst den TMDB-Key eintragen'); return; }
   const el = openSheet('');
   let results = [], pick = 0, rating = 7;
   const finish = async () => {
@@ -753,7 +755,8 @@ function openImportRun() {
 function renderSettings() {
   const lb = S.lastBackup ? new Date(S.lastBackup).toLocaleDateString('de-CH') : 'noch nie';
   return `<div class="block"><h4>TMDB-Zugang</h4>
-    <div class="lbl">API Key</div><div class="row2"><input type="password" id="ak" value="${esc(S.apiKey)}" placeholder="32 Zeichen von themoviedb.org" autocomplete="off"><button class="btn small" id="akshow" style="flex:none">Zeigen</button></div>
+    <div class="lbl">API Key</div><div class="row2"><input type="password" id="ak" value="${esc(S.apiKey)}" placeholder="Eingebauter Key aktiv" autocomplete="off"><button class="btn small" id="akshow" style="flex:none">Zeigen</button></div>
+    <div class="fine" style="margin-top:6px">Leer lassen, dann gilt der eingebaute Key. Nur ausfüllen, falls der eingebaute einmal gesperrt wird.</div>
     <button class="btn pri" id="aksave" style="width:100%;margin-top:10px">Speichern und testen</button><div class="fine" id="akmsg" style="margin-top:8px"></div></div>
 
     <div class="block"><h4>Meine Abos</h4><div class="fine" style="margin-bottom:8px">Aktive Abos werden in der Watchlist grün hervorgehoben.</div>
@@ -857,7 +860,7 @@ function openFilter() {
 
 /* ========= Backup ========= */
 async function exportBackup() {
-  const { apiKey, ...settings } = S;
+  const settings = { ...S };
   const data = { app: 'degun', v: 1, exported: new Date().toISOString(), settings, items: [...items.values()] };
   const name = `degun-backup-${today()}.json`;
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -881,7 +884,7 @@ async function importBackup(file) {
     if (!confirm(`${data.items.length} Titel aus dem Backup vom ${fmtDate(String(data.exported).slice(0, 10))} laden? Die aktuellen Daten werden ersetzt.`)) return;
     await DB.clear('items'); items.clear();
     for (const it of data.items) { items.set(it.id, it); await DB.put('items', it); }
-    S = { ...S, ...data.settings, apiKey: S.apiKey };
+    S = { ...S, ...data.settings, apiKey: data.settings?.apiKey || S.apiKey };
     await saveSettings();
     renderView();
     toast(`${data.items.length} Titel wiederhergestellt`);
@@ -972,7 +975,7 @@ $('#addBtn').onclick = openSearch;
     if (im) { const { k, ...rest } = im; importState = rest; }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { toast('Speicher konnte nicht geöffnet werden'); }
-  setTab(S.apiKey ? 'seen' : 'settings');
+  setTab('seen');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 }
