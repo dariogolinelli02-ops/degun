@@ -24,7 +24,7 @@ button{cursor:pointer}
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 
 .top{padding:calc(var(--st) + 14px) 18px 6px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.logo{height:30px;filter:drop-shadow(0 0 10px rgba(255,122,26,.45))}
+.logo{height:34px;filter:drop-shadow(0 0 10px rgba(255,122,26,.45))}
 .top h1{margin:0;font:400 30px/1 "Bebas Neue",Inter,sans-serif;letter-spacing:.04em;color:var(--ink)}
 main{padding:6px 14px 0;max-width:760px;margin:0 auto}
 
