@@ -151,3 +151,28 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .kpi span{font-size:13px;color:var(--mute)}
 .row .t span.badge{display:inline-block;margin-top:5px}
 #sq{flex-basis:100%}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar-row{display:grid;grid-template-columns:minmax(0,9em) 1fr 2.2em;gap:8px;align-items:center;font-size:14px}
+.bar-row .bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d5daea}
+.bar-row .bt{height:12px;border-radius:6px;background:#1a2038;overflow:hidden}
+.bar-row .bt i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#ff5200,var(--or))}
+.bar-row b{text-align:right;font-weight:700}
+.cols{display:flex;gap:4px;align-items:flex-end;height:150px;padding-top:18px}
+.cols>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;font-size:11px}
+.cols i{display:block;width:100%;min-height:2px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,var(--or),#ff4f00 60%,rgba(58,134,255,.8))}
+.cols b{font-weight:700;color:#d5daea}.cols span{color:var(--mute)}
+.split{height:16px;border-radius:8px;background:linear-gradient(90deg,#2563eb,var(--bl));overflow:hidden}
+.split i{display:block;height:100%;background:linear-gradient(90deg,#ff5200,var(--or))}
+.split-l{display:flex;justify-content:space-between;font-size:13px;margin-top:6px;color:var(--mute)}
+.rank{font:400 26px/1 "Bebas Neue",Inter,sans-serif;color:var(--mute);width:24px;text-align:center;flex:none}
+.wrap-s{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin-top:12px;scrollbar-width:none}
+.wrap-s::-webkit-scrollbar{display:none}
+.ws{flex:0 0 100%;scroll-snap-align:center;min-height:56vh;border-radius:22px;padding:28px 22px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;
+  background:radial-gradient(80% 60% at 20% 10%,color-mix(in srgb,var(--wbg) 85%,transparent),transparent 70%),radial-gradient(80% 60% at 90% 100%,rgba(58,134,255,.55),transparent 70%),#0b0e1c;border:1px solid var(--line)}
+.ws small{font-weight:700;letter-spacing:.02em;color:rgba(255,255,255,.85);font-size:15px}
+.ws big{font:400 120px/1 "Bebas Neue",Inter,sans-serif;text-shadow:0 0 40px rgba(255,255,255,.35)}
+.ws h3{font:400 52px/1 "Bebas Neue",Inter,sans-serif;margin:10px 0}
+.ws p{font-size:17px;margin:6px 0 0;color:#e8ecf8}
+.ws img{width:140px;border-radius:14px;margin:14px 0 4px;box-shadow:0 14px 40px rgba(0,0,0,.6)}
+details summary{cursor:pointer;padding:6px 0}
+.kpi b{font-size:34px;white-space:nowrap}

@@ -500,14 +500,254 @@ function renderWatch() {
   return h + (body || `<div class="empty">Deine Watchlist ist leer.<br>Tippe auf + und merk dir einen Titel.</div>`);
 }
 
+/* ========= Statistik ========= */
+const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+function minutesOf(it) {
+  if (it.media === 'movie') return it.runtime || 0;
+  const per = it.epRuntime || 24;
+  const seasons = it.seasons || [];
+  let pick = it.seasonsSeen && it.seasonsSeen.length ? seasons.filter(s => it.seasonsSeen.includes(s.n)) : (it.status === 'seen' ? seasons : []);
+  return pick.reduce((a, s) => a + (s.eps || 0), 0) * per;
+}
+const countBy = (arr, fn) => { const m = new Map(); for (const x of arr) for (const k of [].concat(fn(x) || [])) m.set(k, (m.get(k) || 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+function bars(rows, opts = {}) {
+  if (!rows.length) return '<div class="fine">Noch keine Daten.</div>';
+  const max = Math.max(...rows.map(r => r[1]), 1);
+  return `<div class="bars">${rows.map(([l, v]) => `<div class="bar-row"><span class="bl">${esc(l)}</span><span class="bt"><i style="width:${(v / max) * 100}%;${opts.blue ? 'background:linear-gradient(90deg,#2563eb,var(--bl))' : ''}"></i></span><b>${v}</b></div>`).join('')}</div>`;
+}
+function cols(rows) {
+  const max = Math.max(...rows.map(r => r[1]), 1);
+  return `<div class="cols">${rows.map(([l, v]) => `<div><b>${v || ''}</b><i style="height:${(v / max) * 100}%"></i><span>${esc(l)}</span></div>`).join('')}</div>`;
+}
+function split(a, la, b, lb) {
+  const t = a + b || 1;
+  return `<div class="split"><i style="width:${(a / t) * 100}%"></i></div><div class="split-l"><span><b style="color:var(--or)">${a}</b> ${esc(la)} (${Math.round(a / t * 100)}%)</span><span>${esc(lb)} <b style="color:var(--bl)">${b}</b></span></div>`;
+}
+const fmtHours = m => m >= 60 ? `${Math.round(m / 60).toLocaleString('de-CH')} h` : `${m} min`;
+let statYear = 'all';
+function statData(year) {
+  const all = [...items.values()];
+  const seen = all.filter(i => i.status === 'seen' && (year === 'all' || (i.date || '').startsWith(year)));
+  const watching = year === 'all' ? all.filter(i => i.status === 'watching') : [];
+  return { all, seen, watching };
+}
 function renderStats() {
-  const seen = [...items.values()].filter(i => i.status === 'seen');
+  const years = [...new Set([...items.values()].filter(i => i.status === 'seen' && i.date).map(i => i.date.slice(0, 4)))].sort().reverse();
+  if (statYear !== 'all' && !years.includes(statYear)) statYear = 'all';
+  const { seen, watching } = statData(statYear);
   const rated = seen.filter(i => i.rating != null);
   const avg = rated.length ? rated.reduce((a, i) => a + i.rating, 0) / rated.length : 0;
+  const mins = [...seen, ...watching].reduce((a, i) => a + minutesOf(i), 0);
   const k = (n, l) => `<div class="kpi"><b>${n}</b><span>${l}</span></div>`;
-  return `<div class="kpis">${k(seen.length, 'Gesehen')}${k([...items.values()].filter(i => i.status === 'watching').length, 'Am Schauen')}
-    ${k([...items.values()].filter(i => i.status === 'watchlist').length, 'Auf der Watchlist')}${k(rated.length ? fmtRating(Math.round(avg * 10) / 10) : '–', 'Ø Bewertung')}</div>
-    <div class="empty">Die ausführlichen Statistiken und der Jahresrückblick kommen in der nächsten Runde.</div>`;
+  let h = `<div class="ctrl"><select id="sy"><option value="all">Alle Jahre</option>${years.map(y => `<option ${statYear === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+    <button class="btn pri" data-wrapped>Jahresrückblick</button></div>`;
+  if (!seen.length) return h + `<div class="empty">${statYear === 'all' ? 'Sobald du Titel als gesehen erfasst, erscheinen hier deine Statistiken.' : 'In diesem Jahr gibt es noch keine datierten Titel.'}</div>`;
+  h += `<div class="kpis">${k(seen.length, 'Titel gesehen')}${k('ca. ' + fmtHours(mins), 'Geschaute Zeit')}${k(fmtRating(Math.round(avg * 10) / 10), 'Ø Bewertung')}${k(seen.filter(i => i.rating >= 9).length, 'Titel mit 9 oder mehr')}</div>`;
+  const dated = seen.filter(i => i.date);
+  if (statYear === 'all') {
+    const ys = countBy(dated, i => i.date.slice(0, 4)).sort((a, b) => a[0].localeCompare(b[0]));
+    h += `<div class="block"><h4>Titel pro Jahr</h4>${ys.length ? cols(ys) : '<div class="fine">Noch keine Titel mit Datum.</div>'}
+      ${seen.length - dated.length ? `<div class="fine" style="margin-top:8px">${seen.length - dated.length} Titel ohne Datum sind hier nicht enthalten.</div>` : ''}</div>`;
+  } else {
+    const ms = MONTHS.map((m, i) => [m, dated.filter(x => +x.date.slice(5, 7) === i + 1).length]);
+    h += `<div class="block"><h4>Titel pro Monat ${statYear}</h4>${cols(ms)}</div>`;
+  }
+  const dist = Array.from({ length: 10 }, (_, i) => [String(i + 1), rated.filter(r => Math.ceil(r.rating) === i + 1).length]);
+  h += `<div class="block"><h4>Verteilung deiner Bewertungen</h4>${cols(dist)}<div class="fine" style="margin-top:6px">Halbe Sterne zählen zur nächsthöheren Zahl.</div></div>`;
+  h += `<div class="block"><h4>Anime oder Normal</h4>${split(seen.filter(i => i.cat === 'anime').length, 'Anime', seen.filter(i => i.cat !== 'anime').length, 'Normal')}
+    <div class="lbl" style="margin-top:16px">Film oder Serie</div>${split(seen.filter(i => i.media === 'movie').length, 'Filme', seen.filter(i => i.media === 'tv').length, 'Serien')}</div>`;
+  h += `<div class="block"><h4>Top-Genres</h4>${bars(countBy(seen, i => i.genres).slice(0, 8))}</div>`;
+  h += `<div class="block"><h4>Mit wem du schaust</h4>${bars(countBy(seen, i => i.persons.length ? i.persons : ['Allein / nicht erfasst']).slice(0, 8), { blue: true })}</div>`;
+  h += `<div class="block"><h4>Wo du schaust</h4>${bars(countBy(seen, i => i.tags).slice(0, 8))}</div>`;
+  h += `<div class="block"><h4>Streamingdienste</h4>${bars(countBy(seen, i => i.where ? [i.where] : (i.providers || []).filter(isActive).slice(0, 1)).slice(0, 8), { blue: true })}
+    <div class="fine" style="margin-top:6px">Eigene Angabe, sonst ein aktives Abo, auf dem der Titel läuft.</div></div>`;
+  const best = [...rated].sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title)).slice(0, 10);
+  h += `<div class="block"><h4>Deine Bestenliste</h4><div class="list">${best.map((i, n) => `<button class="res" data-open="${esc(i.id)}"><span class="rank">${n + 1}</span>${poster(i.poster, 'w92')}<div class="t"><b>${esc(i.title)}</b><div class="fine">${esc(i.year)} · ${typeLabel(i)}</div></div><div class="score">★ ${fmtRating(i.rating)}</div></button>`).join('')}</div></div>`;
+  return h;
+}
+
+/* ========= Jahresrückblick ========= */
+function openWrapped() {
+  const years = [...new Set([...items.values()].filter(i => i.status === 'seen' && i.date).map(i => i.date.slice(0, 4)))].sort().reverse();
+  if (!years.length) { toast('Für den Rückblick braucht es Titel mit Datum'); return; }
+  let year = statYear !== 'all' && years.includes(statYear) ? statYear : years[0];
+  const el = openSheet('');
+  const render = () => {
+    const seen = [...items.values()].filter(i => i.status === 'seen' && (i.date || '').startsWith(year));
+    const rated = seen.filter(i => i.rating != null);
+    const mins = seen.reduce((a, i) => a + minutesOf(i), 0);
+    const best = [...rated].sort((a, b) => b.rating - a.rating)[0];
+    const genre = countBy(seen, i => i.genres)[0];
+    const person = countBy(seen, i => i.persons)[0];
+    const month = countBy(seen, i => MONTHS[+i.date.slice(5, 7) - 1])[0];
+    const anime = seen.filter(i => i.cat === 'anime').length;
+    const kino = seen.filter(i => i.tags.includes('Kino')).length;
+    const avg = rated.length ? rated.reduce((a, i) => a + i.rating, 0) / rated.length : 0;
+    const slide = (bg, inner) => `<section class="ws" style="--wbg:${bg}">${inner}</section>`;
+    const slides = [
+      slide('var(--or)', `<small>Dein Jahr ${year}</small><big>${seen.length}</big><p>Titel geschaut</p>`),
+      slide('var(--bl)', `<small>Zeit vor dem Bildschirm</small><big>${Math.round(mins / 60)}</big><p>Stunden, also etwa ${Math.round(mins / 60 / 24 * 10) / 10} Tage am Stück</p>`),
+      best ? slide('#ff4f00', `<small>Dein Highlight</small>${best.poster ? `<img src="${IMG}w342${esc(best.poster)}" alt="">` : ''}<h3>${esc(best.title)}</h3><p>★ ${fmtRating(best.rating)} von 10</p>`) : '',
+      genre ? slide('#7c3aed', `<small>Dein Genre</small><h3>${esc(genre[0])}</h3><p>${genre[1]} Titel</p>`) : '',
+      slide('var(--or)', `<small>Anime-Anteil</small><big>${seen.length ? Math.round(anime / seen.length * 100) : 0}%</big><p>${anime} Anime, ${seen.length - anime} Normal</p>`),
+      person ? slide('var(--bl)', `<small>Am meisten geschaut mit</small><h3>${esc(person[0])}</h3><p>${person[1]} gemeinsame Titel</p>`) : '',
+      month ? slide('#e11d48', `<small>Dein stärkster Monat</small><h3>${esc(month[0])}</h3><p>${month[1]} Titel${kino ? `, ${kino} davon im Kino` : ''}</p>`) : '',
+      slide('#ff7a1a', `<small>Im Schnitt</small><big>${fmtRating(Math.round(avg * 10) / 10)}</big><p>Sterne pro Titel. Bis zum nächsten Jahr!</p>`)
+    ].filter(Boolean);
+    $('.pane', el).innerHTML = `${bar('Jahresrückblick')}<div class="body"><select id="wy">${years.map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      <div class="wrap-s">${slides.join('')}</div><div class="row2" style="margin-top:10px"><button class="btn" data-wp>‹ Zurück</button><button class="btn pri" data-wn>Weiter ›</button></div></div>`;
+    $('#wy', el).onchange = e => { year = e.target.value; render(); };
+    const sc = $('.wrap-s', el);
+    const go = d => sc.scrollBy({ left: d * sc.clientWidth, behavior: 'smooth' });
+    $('[data-wp]', el).onclick = () => go(-1);
+    $('[data-wn]', el).onclick = () => go(1);
+  };
+  render();
+}
+
+/* ========= Import (Text-Liste) ========= */
+const ALIAS = {
+  '7 deadly sins': 'The Seven Deadly Sins', 'aot': 'Attack on Titan', 'asassination classroom': 'Assassination Classroom',
+  'cyberpunk edgerunner': 'Cyberpunk: Edgerunners', 'avatar': 'Avatar: The Last Airbender', 'oshi no ko my star': 'Oshi no Ko',
+  'castlevania noctune': 'Castlevania: Nocturne', 'chainsaw men': 'Chainsaw Man', 'atelier of witch hat': 'Witch Hat Atelier',
+  'frieren': "Frieren: Beyond Journey's End", 'code geas': 'Code Geass', 'promised neverland': 'The Promised Neverland',
+  'black clover': 'Black Clover', 'demon slayer': 'Demon Slayer: Kimetsu no Yaiba', 'hell s paradise': "Hell's Paradise",
+  'pokemon': 'Pokémon', 'to be hero x': 'To Be Hero X', 'darling in the franxx': 'DARLING in the FRANXX'
+};
+function parseImport(text) {
+  const out = [];
+  let status = 'seen';
+  for (let raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^liste\s+(zum|zu)\s+schauen|^watchlist/i.test(line)) { status = 'watchlist'; continue; }
+    if (/^liste\s+geschaut|^gesehen/i.test(line)) { status = 'seen'; continue; }
+    if (!/^[-•*]/.test(line)) continue;
+    let s = line.replace(/^[-•*]\s*/, '').replace(/[‘’`]/g, "'");
+    const info = (s.match(/\(([^)]*)\)/) || [])[1] || '';
+    let title = s.replace(/\([^)]*\)/g, '').trim();
+    let rewatch = false;
+    if (/\brewatch\b/i.test(title)) { rewatch = true; title = title.replace(/\brewatch\b/i, '').trim(); }
+    let withFilm = false;
+    if (/\s*&\s*film$/i.test(title)) { withFilm = true; title = title.replace(/\s*&\s*film$/i, '').trim(); }
+    if (/\+\s*film/i.test(info)) withFilm = true;
+    const inf = info.toLowerCase();
+    let media = /^film$/.test(inf.trim()) ? 'movie' : (/s:|season|staffel|komplett|angefangen|vollständig/.test(inf) ? 'tv' : null);
+    let st = status;
+    if (status === 'seen' && /angefangen|nicht vollständig|ausser|außer/.test(inf)) st = 'watching';
+    const seasons = [];
+    const sm = info.match(/s:\s*([\d,\s]+)/i);
+    if (sm) seasons.push(...sm[1].split(/[,\s]+/).filter(Boolean).map(Number));
+    const sm2 = info.match(/(\d+)\.\s*season/i);
+    if (sm2) seasons.push(+sm2[1]);
+    const allSeasons = st === 'seen' && /komplett/.test(inf) && !seasons.length;
+    const exceptLast = /(ausser|außer)\s+letzte/.test(inf);
+    const query = ALIAS[norm(title)] || title;
+    out.push({ src: line.replace(/^[-•*]\s*/, ''), query, media, status: st, seasons, allSeasons, exceptLast, rewatch, cat: 'anime' });
+    if (withFilm) out.push({ src: `${title}: Film`, query, media: 'movie', status: 'seen', seasons: [], filmOf: query, cat: 'anime' });
+  }
+  // «XY Rewatch» auf der Watchlist: als Rewatch-Markierung am Original statt als eigener Eintrag
+  for (const r of out.filter(o => o.rewatch && o.status === 'watchlist')) {
+    const orig = out.find(o => o !== r && norm(o.query) === norm(r.query));
+    if (orig) { orig.rewatch = true; out.splice(out.indexOf(r), 1); }
+  }
+  return out;
+}
+const IMPORT_KEY = 'import';
+async function saveImport(st) { await DB.put('meta', { k: IMPORT_KEY, ...st }); importState = st; }
+let importState = null;
+
+function openImportStart() {
+  const el = openSheet(`${bar('Liste importieren')}<div class="body">
+    <div class="fine">Füge deine Liste ein, z.B. aus der Notizen-App. Jede Zeile beginnt mit «-». Eine Zeile «Liste zum Schauen:» schaltet auf Watchlist um. Angaben in Klammern wie «(S: 1,2)», «(komplett)», «(angefangen)» oder «(Film)» werden erkannt. Alle Titel landen unter Anime.</div>
+    <textarea id="it" style="min-height:260px;margin-top:10px" placeholder="- Death Note (komplett)&#10;- Tokyo Ghoul (1. Season)"></textarea>
+    <button class="btn pri" id="ip" style="width:100%;margin-top:10px">Liste prüfen</button><div id="iprev"></div></div>`);
+  $('#ip', el).onclick = () => {
+    const list = parseImport($('#it', el).value);
+    const cnt = s => list.filter(x => x.status === s).length;
+    $('#iprev', el).innerHTML = list.length ? `<div class="block"><h4>Erkannt: ${list.length} Titel</h4>
+      <div class="fine">${cnt('seen')} gesehen · ${cnt('watching')} am Schauen · ${cnt('watchlist')} Watchlist${list.filter(x => x.filmOf).length ? ` · davon ${list.filter(x => x.filmOf).length} Filme zu Serien` : ''}</div>
+      <div style="margin-top:10px;font-size:14px">${list.map(x => `<div class="set-item"><span>${esc(x.query)}${x.filmOf ? ' (Film)' : ''}</span><span class="badge ${x.status === 'seen' ? 'or' : ''}">${STATUS[x.status]}${x.seasons.length ? ' · S' + x.seasons.join(',') : ''}${x.rewatch ? ' · Rewatch' : ''}</span></div>`).join('')}</div>
+      <button class="btn pri" id="igo" style="width:100%;margin-top:12px">Durchlauf starten</button></div>` : '<div class="empty">Keine Zeilen mit «-» gefunden.</div>';
+    const go = $('#igo', el);
+    if (go) go.onclick = async () => { await saveImport({ queue: list, pos: 0, done: 0 }); closeSheet(el); openImportRun(); };
+  };
+}
+
+function openImportRun() {
+  if (!S.apiKey) { toast('Zuerst den TMDB-Key eintragen'); return; }
+  const el = openSheet('');
+  let results = [], pick = 0, rating = 7;
+  const finish = async () => {
+    const n = importState.done;
+    await DB.del('meta', IMPORT_KEY); importState = null;
+    closeSheet(el); renderView();
+    toast(`Import abgeschlossen: ${n} Titel übernommen`, null, null, 4000);
+  };
+  const step = async () => {
+    const st = importState;
+    if (!st || st.pos >= st.queue.length) return finish();
+    const e = st.queue[st.pos];
+    const pane = $('.pane', el);
+    pane.innerHTML = `${bar(`Import ${st.pos + 1} / ${st.queue.length}`)}<div class="body"><div class="fine">Aus deiner Liste: «${esc(e.src)}»</div><div id="ic" class="empty">Suche auf TMDB…</div></div>`;
+    try {
+      const r = await tmdb('/search/multi', { query: e.query, include_adult: 'false' });
+      results = (r.results || []).filter(x => (x.media_type === 'movie' || x.media_type === 'tv') && (!e.media || x.media_type === e.media));
+      if (e.filmOf) results = results.filter(x => x.media_type === 'movie' && (x.genre_ids || []).includes(16));
+      results.sort((a, b) => ((b.genre_ids || []).includes(16) - (a.genre_ids || []).includes(16)) || (b.popularity || 0) - (a.popularity || 0));
+      results = results.slice(0, 8);
+    } catch (err) { results = []; }
+    pick = 0; rating = 7;
+    draw();
+  };
+  const draw = () => {
+    const st = importState, e = st.queue[st.pos], x = results[pick];
+    const ic = $('#ic', el);
+    if (!ic) return;
+    ic.className = '';
+    if (!x) {
+      ic.innerHTML = `<div class="empty">Kein Treffer gefunden. Du kannst den Titel später über + selbst suchen.</div><button class="btn" data-skip style="width:100%;margin-top:10px">Überspringen</button>`;
+    } else {
+      const exists = items.get(`${x.media_type}:${x.id}`);
+      ic.innerHTML = `<div class="res" style="margin-top:10px">${poster(x.poster_path, 'w154')}<div class="t"><b>${esc(x.title || x.name)}</b>
+        <div class="fine">${esc((x.release_date || x.first_air_date || '').slice(0, 4))} · ${x.media_type === 'movie' ? 'Film' : 'Serie'}</div>
+        <span class="badge or">${STATUS[e.status]}${e.seasons.length ? ' · S' + e.seasons.join(', ') : e.allSeasons ? ' · alle Staffeln' : ''}${e.rewatch ? ' · Rewatch' : ''}</span>
+        ${exists ? '<div class="fine" style="color:var(--or2)">Schon in deiner Liste, wird aktualisiert.</div>' : ''}</div></div>
+        ${results.length > 1 ? `<details style="margin-top:8px"><summary class="fine">Falscher Treffer? Andere Ergebnisse (${results.length - 1})</summary>${results.map((r, i) => i === pick ? '' : `<button class="res" data-pick="${i}">${poster(r.poster_path, 'w92')}<div class="t"><b>${esc(r.title || r.name)}</b><div class="fine">${esc((r.release_date || r.first_air_date || '').slice(0, 4))} · ${r.media_type === 'movie' ? 'Film' : 'Serie'}</div></div></button>`).join('')}</details>` : ''}
+        ${e.status === 'seen' ? `<div class="lbl">Deine Bewertung</div><div id="irt">${ratingHtml(rating)}</div>` : ''}
+        <button class="btn pri" data-take style="width:100%;margin-top:12px">Übernehmen und weiter</button>
+        <div class="row2" style="margin-top:8px"><button class="btn" data-skip>Überspringen</button><button class="btn" data-pause>Pause</button></div>`;
+      if (e.status === 'seen') bindRating($('#irt', el), v => { rating = v; });
+    }
+    ic.onclick = async ev => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      if (b.dataset.pick) { pick = +b.dataset.pick; draw(); }
+      else if ('skip' in b.dataset) { st.pos++; await saveImport(st); step(); }
+      else if ('pause' in b.dataset) { closeSheet(el); renderView(); toast('Import pausiert. Weiter geht es in den Einstellungen.', null, null, 4000); }
+      else if ('take' in b.dataset) { b.disabled = true; await take(e, x); st.pos++; st.done++; await saveImport(st); step(); }
+    };
+  };
+  const take = async (e, x) => {
+    let base;
+    try { base = fromDetails(await details(x.media_type, x.id), x.media_type); }
+    catch (err) { base = { media: x.media_type, tmdbId: x.id, title: x.title || x.name, year: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path, backdrop: x.backdrop_path, genres: [], seasons: [], cast: [], providers: [], overview: x.overview || '', animeGuess: true }; }
+    const id = `${x.media_type}:${x.id}`;
+    const it = items.get(id) || newItem(base, e.status);
+    Object.assign(it, base, { status: e.status, cat: 'anime' });
+    if (e.status === 'seen') { it.rating = rating; it.date = it.date || null; }
+    const nums = (it.seasons || []).map(s => s.n);
+    if (e.allSeasons) it.seasonsSeen = nums;
+    else if (e.exceptLast) it.seasonsSeen = nums.slice(0, -1);
+    else if (e.seasons.length) it.seasonsSeen = [...new Set(e.seasons)].sort((a, b) => a - b);
+    if (e.rewatch) it.rewatch = true;
+    if (e.filmOf) {
+      const ser = [...items.values()].find(s => s.media === 'tv' && (norm(s.title).startsWith(norm(e.filmOf)) || norm(e.filmOf).startsWith(norm(s.title))));
+      if (ser) it.partOf = ser.id;
+    }
+    await save(it);
+  };
+  step();
 }
 
 function renderSettings() {
@@ -527,12 +767,16 @@ function renderSettings() {
     ${S.tags.map(t => `<div class="set-item"><span>${esc(t)}</span><span><button class="btn small" data-rentag="${esc(t)}">Umbenennen</button> <button class="btn small danger" data-deltag="${esc(t)}">Löschen</button></span></div>`).join('')}
     <button class="btn small" data-addtag style="margin-top:8px">+ Eigener Tag</button></div>
 
+    <div class="block"><h4>Liste importieren</h4><div class="fine" style="margin-bottom:10px">Text-Liste einfügen, z.B. deine Anime-Notiz. Jeder Titel wird einzeln bestätigt und bewertet.</div>
+    ${importState ? `<button class="btn pri" data-iresume style="width:100%;margin-bottom:8px">Import fortsetzen (${importState.pos} / ${importState.queue.length})</button>` : ''}
+    <button class="btn" data-istart style="width:100%">${importState ? 'Neuen Import starten' : 'Liste importieren'}</button></div>
+
     <div class="block"><h4>Backup</h4><div class="fine">Letztes Backup: ${esc(lb)} · ${items.size} Titel</div>
     <div class="row2" style="margin-top:10px"><button class="btn pri" data-backup>Exportieren</button><button class="btn" data-import>Importieren</button></div>
     <input type="file" id="imf" accept="application/json,.json" hidden>
     <div class="fine" style="margin-top:8px">Speichere die Datei in iCloud Drive. Beim Import werden die aktuellen Daten ersetzt.</div></div>
 
-    <div class="block"><h4>Über</h4><div class="fine">ĐɆ₲Ʉ₦ Version 1 (Runde 1). This product uses the TMDB API but is not endorsed or certified by TMDB. Daten und Bilder: The Movie Database (themoviedb.org).</div></div>`;
+    <div class="block"><h4>Über</h4><div class="fine">ĐɆ₲Ʉ₦ Version 1. This product uses the TMDB API but is not endorsed or certified by TMDB. Daten und Bilder: The Movie Database (themoviedb.org).</div></div>`;
 }
 
 const titles = { seen: 'Gesehen', watch: 'Watchlist', stats: 'Statistik', settings: 'Einstellungen' };
@@ -548,7 +792,7 @@ function renderView() {
 function setTab(t) {
   ui.tab = t;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $('#addBtn').hidden = t === 'settings';
+  $('#addBtn').hidden = t === 'settings' || t === 'stats';
   renderView();
   window.scrollTo(0, 0);
 }
@@ -687,7 +931,10 @@ $('#view').addEventListener('click', async e => {
     S.tags = S.tags.filter(x => x !== d.deltag); await saveSettings();
     for (const it of items.values()) if (it.tags.includes(d.deltag)) { it.tags = it.tags.filter(x => x !== d.deltag); await DB.put('items', it); }
     renderView();
-  } else if (b.id === 'akshow') {
+  } else if ('wrapped' in d) openWrapped();
+  else if ('istart' in d) openImportStart();
+  else if ('iresume' in d) openImportRun();
+  else if (b.id === 'akshow') {
     const i = $('#ak'); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Zeigen' : 'Verbergen';
   } else if (b.id === 'aksave') {
     const msg = $('#akmsg');
@@ -707,6 +954,7 @@ $('#view').addEventListener('input', e => {
 $('#view').addEventListener('change', e => {
   if (e.target.id === 'ss') { ui.seen.sort = e.target.value; renderView(); }
   else if (e.target.id === 'wp') { ui.watch.person = e.target.value; renderView(); }
+  else if (e.target.id === 'sy') { statYear = e.target.value; renderView(); }
   else if (e.target.id === 'imf' && e.target.files[0]) importBackup(e.target.files[0]);
 });
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
@@ -720,6 +968,8 @@ $('#addBtn').onclick = openSearch;
     const meta = await DB.all('meta');
     const st = meta.find(m => m.k === 'settings');
     if (st) { const { k, ...rest } = st; S = { ...S, ...rest }; }
+    const im = meta.find(m => m.k === 'import');
+    if (im) { const { k, ...rest } = im; importState = rest; }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { toast('Speicher konnte nicht geöffnet werden'); }
   setTab(S.apiKey ? 'seen' : 'settings');
