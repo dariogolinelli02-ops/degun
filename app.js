@@ -63,6 +63,17 @@ async function save(it) {
 }
 async function remove(id) { items.delete(id); await DB.del('items', id); renderView(); }
 
+/* ========= Datumsfeld (iOS) =========
+   Solange die Datumsauswahl offen ist, wird nichts neu aufgebaut, sonst springt
+   oder schliesst das Popup. Neu gezeichnet wird erst, wenn das Feld verlassen wird. */
+function dateBind(inp, set, redraw, soft) {
+  let dirty = false;
+  const flush = () => { if (!dirty) return; dirty = false; setTimeout(() => { if (document.activeElement !== inp) redraw(); }, 400); };
+  inp.addEventListener('input', () => { set(inp.value || undefined); dirty = true; soft && soft(); });
+  inp.addEventListener('change', () => { set(inp.value || undefined); dirty = true; soft && soft(); if (document.activeElement !== inp) flush(); });
+  inp.addEventListener('blur', flush);
+}
+
 /* ========= Haptik (iOS: Switch-Trick, sonst vibrate) ========= */
 function haptic() {
   try { if (navigator.vibrate && navigator.vibrate(8)) return; } catch (e) {}
@@ -277,6 +288,10 @@ function editForm(it, target, onDone) {
   };
   const el = openSheet('', { short: true });
   const pane = $('.pane', el);
+  const soft = () => {
+    const probe = { ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...d.eps } };
+    const b = $('#fsave', pane); if (b) b.disabled = missing(probe, target).length > 0;
+  };
   const draw = () => {
     const probe = { ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...d.eps } };
     const rsn = it.media === 'tv' ? rateSeasons(probe) : [];
@@ -311,10 +326,10 @@ function editForm(it, target, onDone) {
     pane.scrollTop = y;
     if ($('#frt', pane)) {
       bindRating($('#frt', pane), v => { d.rating = v; });
-      $('#fdt', pane).onchange = e => { d.date = e.target.value || undefined; draw(); };
+      dateBind($('#fdt', pane), v => { d.date = v; }, draw, soft);
     }
     pane.querySelectorAll('[data-fsr]').forEach(x => bindRating(x, v => { d.sRatings[+x.dataset.fsr] = v; }));
-    pane.querySelectorAll('[data-fsd]').forEach(x => x.onchange = () => { d.sDates[+x.dataset.fsd] = x.value || undefined; draw(); });
+    pane.querySelectorAll('[data-fsd]').forEach(x => dateBind(x, v => { d.sDates[+x.dataset.fsd] = v; }, draw, soft));
     pane.querySelectorAll('[data-feps]').forEach(inp => inp.onchange = () => { const n = +inp.dataset.feps, tot = airedEps(it, n); d.eps[n] = Math.max(1, Math.min(tot, Math.round(+inp.value || 0))); draw(); });
   };
   pane.onclick = async e => {
@@ -377,7 +392,7 @@ function seasonSheet(it, n, { todayDate = false } = {}) {
       <div class="row2"><input type="date" id="ssd" value="${esc(date || '')}"><button class="chip ${date === null ? 'on' : ''}" id="ssu" style="flex:none">Unbekannt</button></div>
       <button class="btn pri" id="sss" style="width:100%;margin-top:14px" ${date === undefined ? 'disabled' : ''}>Speichern</button></div>`;
     bindRating($('#ssr', el), v => { val = v; });
-    $('#ssd', el).onchange = e => { date = e.target.value || undefined; draw(); };
+    dateBind($('#ssd', el), v => { date = v; }, draw, () => { $('#sss', el).disabled = date === undefined; });
     $('#ssu', el).onclick = () => { date = date === null ? undefined : null; draw(); };
     $('#sss', el).onclick = async e => {
       it.sRatings = { ...(it.sRatings || {}), [n]: val };
