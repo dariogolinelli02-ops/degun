@@ -344,3 +344,4 @@ input[type=range]::-webkit-slider-thumb{border-color:var(--sc,var(--or));box-sha
 .chk-b{border-color:rgba(255,122,26,.55)!important;background:rgba(255,122,26,.1)!important;display:flex;gap:10px;align-items:center}.chk-b span{flex:1}.chk-b .btn{flex:none}
 .revbar span{white-space:nowrap;font-size:14px}.revbar .btn.small{padding:8px 11px}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:46px;line-height:22px}input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:22px}
+.chip.prevd{margin-top:8px;width:100%;border-color:rgba(255,122,26,.45);color:var(--or2);font-size:13px}

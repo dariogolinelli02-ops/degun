@@ -315,6 +315,7 @@ function editForm(it, target, onDone) {
         : '<div class="fine">Staffeln werden geladen…</div>';
       if (rsn.length) h += `${L('sdate', 'Bewertung und Datum pro Staffel')}${rsn.map(n => `<div class="sform"><b>Staffel ${n}</b><div data-fsr="${n}">${ratingHtml(d.sRatings[n])}</div>
         <div class="row2"><input type="date" data-fsd="${n}" value="${esc(d.sDates[n] || '')}"><button class="chip ${d.sDates[n] === null ? 'on' : ''}" data-fsu="${n}" style="flex:none">Unbekannt</button></div>
+        ${it.prevDate ? `<button class="chip prevd" data-fprev="${n}">Früher eingetragen: ${fmtDate(it.prevDate)} · übernehmen</button>` : ''}
         ${d.sDates[n] === undefined ? '<div class="fine" style="color:#ff8f9a;margin-top:4px">Datum wählen oder «Unbekannt»</div>' : ''}</div>`).join('')}`;
     }
     h += `${L('persons', 'Mit wem')}<div class="chips">${personChips(d.persons, 'fp')}</div>
@@ -344,6 +345,7 @@ function editForm(it, target, onDone) {
     else if (x.ft) d.tags = d.tags.includes(x.ft) ? d.tags.filter(v => v !== x.ft) : [...d.tags, x.ft];
     else if (x.frw) d.rewatch = x.frw === '1';
     else if (x.fsu) { const n = +x.fsu; d.sDates[n] = d.sDates[n] === null ? undefined : null; }
+    else if (x.fprev) { d.sDates[+x.fprev] = it.prevDate; }
     else if ('newperson' in x) { const p = (prompt('Name der Person') || '').trim(); if (!p || p === 'Allein') return; if (!S.persons.includes(p)) { S.persons.push(p); await saveSettings(); } d.persons = togglePerson(d.persons.filter(v => v !== p), p); }
     else if ('newtag' in x) { const t = (prompt('Name des neuen Tags') || '').trim(); if (!t) return; if (!allTags().includes(t)) { S.tags.push(t); await saveSettings(); } if (!d.tags.includes(t)) d.tags.push(t); }
     else if (b.id === 'fsave') {
@@ -390,10 +392,12 @@ function seasonSheet(it, n, { todayDate = false } = {}) {
       <div class="lbl">Bewertung Staffel ${n}</div><div id="ssr">${ratingHtml(val)}</div>
       <div class="lbl ${date === undefined ? 'miss' : ''}">Geschaut am${date === undefined ? ' · fehlt' : ''}</div>
       <div class="row2"><input type="date" id="ssd" value="${esc(date || '')}"><button class="chip ${date === null ? 'on' : ''}" id="ssu" style="flex:none">Unbekannt</button></div>
+      ${it.prevDate ? `<button class="chip prevd" id="ssp">Früher eingetragen: ${fmtDate(it.prevDate)} · übernehmen</button>` : ''}
       <button class="btn pri" id="sss" style="width:100%;margin-top:14px" ${date === undefined ? 'disabled' : ''}>Speichern</button></div>`;
     bindRating($('#ssr', el), v => { val = v; });
     dateBind($('#ssd', el), v => { date = v; }, draw, () => { $('#sss', el).disabled = date === undefined; });
     $('#ssu', el).onclick = () => { date = date === null ? undefined : null; draw(); };
+    const sp = $('#ssp', el); if (sp) sp.onclick = () => { date = it.prevDate; draw(); };
     $('#sss', el).onclick = async e => {
       it.sRatings = { ...(it.sRatings || {}), [n]: val };
       it.sDates = { ...(it.sDates || {}), [n]: date };
@@ -1568,7 +1572,7 @@ async function importBackup(file) {
     if (!confirm(`${data.items.length} Titel aus dem Backup vom ${fmtDate(String(data.exported).slice(0, 10))} laden? Die aktuellen Daten werden ersetzt.`)) return;
     await DB.clear('items'); items.clear();
     const old = !data.settings?.fullCheck1; // Backup von vor der Komplett-Prüfung
-    for (const it of data.items) { if (old && it.checked !== true) it.checked = false; items.set(it.id, it); await DB.put('items', it); }
+    for (const it of data.items) { if (old && it.checked !== true) it.checked = false; if (it.media === 'tv' && it.prevDate === undefined && it.date) it.prevDate = it.date; items.set(it.id, it); await DB.put('items', it); }
     S = { ...S, ...data.settings, apiKey: data.settings?.apiKey || S.apiKey, fullCheck1: S.fullCheck1 || Date.now() };
     await saveSettings();
     renderView();
@@ -1690,6 +1694,10 @@ $('#addBtn').onclick = openSearch;
     if (!S.fullCheck1) {
       for (const it of items.values()) if (it.checked !== true) { it.checked = false; await DB.put('items', it); }
       S.fullCheck1 = Date.now(); await saveSettings();
+    }
+    if (!S.prevDate1) {
+      for (const it of items.values()) if (it.media === 'tv' && it.prevDate === undefined && it.date) { it.prevDate = it.date; await DB.put('items', it); }
+      S.prevDate1 = Date.now(); await saveSettings();
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { toast('Speicher konnte nicht geöffnet werden'); }
