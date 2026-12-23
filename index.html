@@ -45,12 +45,13 @@
 </button>
 
 <nav class="tabs">
-  <button data-tab="seen" class="on"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M8 5v4M16 5v4"/></svg><span>Gesehen</span></button>
-  <button data-tab="current"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/></svg><span>Currently watching</span></button>
-  <button data-tab="watch"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Watchlist</span></button>
-  <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Statistik</span></button>
-  <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg><span>Einstellungen</span></button>
+  <button data-tab="seen" class="on"><svg viewBox="0 0 24 24"><path d="M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 10l1-4.5 15-2 .8 4.5"/><path d="M8.5 5l2 4M13.5 4.4l2 4"/></svg><span>Gesehen</span></button>
+  <button data-tab="current"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-6.4 2.6"/><path d="M10 8.8v6.4l5.4-3.2z"/></svg><span>Currently watching</span></button>
+  <button data-tab="watch"><svg viewBox="0 0 24 24"><path d="M3 7.5a1.5 1.5 0 0 1 1.5-1.5h15A1.5 1.5 0 0 1 21 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5V14a2 2 0 0 0 0-4z"/><path d="M15 6.5v11" stroke-dasharray="1.6 2"/></svg><span>Watchlist</span></button>
+  <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="12" width="3" height="8" rx=".8"/><rect x="10.5" y="7" width="3" height="13" rx=".8"/><rect x="15.5" y="10" width="3" height="10" rx=".8"/></svg><span>Statistik</span></button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8l1.5 2.4 2.8-.6.6 2.8 2.4 1.5-1.3 2.6 1.3 2.6-2.4 1.5-.6 2.8-2.8-.6L12 21.2l-1.5-2.4-2.8.6-.6-2.8-2.4-1.5 1.3-2.6-1.3-2.6 2.4-1.5.6-2.8 2.8.6z"/></svg><span>Einstellungen</span></button>
 </nav>
+<div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 
 <div id="sheets"></div>
 <div id="toast" class="toast" hidden></div>
