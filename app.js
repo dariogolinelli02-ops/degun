@@ -371,19 +371,22 @@ function airedEps(it, n) {
   return se.eps || 0;
 }
 function markEps(it, n) { it.epsSeen = { ...(it.epsSeen || {}), [n]: airedEps(it, n) }; }
+// In der Glocke abgelehnte Staffeln, Folgen und Filme zählen nicht zum Fortschritt
+const rejected = () => new Set(((S.news || {}).dismissed || []).map(x => x.key));
 function newEps(it) {
-  const out = [];
+  const out = [], rj = rejected();
   for (const n of it.seasonsSeen || []) {
     const base = (it.epsSeen || {})[n];
     if (base == null) continue;
     const a = airedEps(it, n);
-    if (a > base) out.push({ n, count: a - base, total: a });
+    if (a > base && !rj.has(`e:${it.tmdbId}:${n}:${a}`)) out.push({ n, count: a - base, total: a });
   }
   return out;
 }
 function progress(it) {
   if (it.media === 'movie') {
-    const parts = it.collParts || [];
+    const rj = rejected();
+    const parts = (it.collParts || []).filter(id => id === it.tmdbId || items.get(`movie:${id}`)?.status === 'seen' || !rj.has(`m:${id}`));
     if (parts.length > 1) {
       const n = parts.filter(id => items.get(`movie:${id}`)?.status === 'seen').length;
       return { label: `Reihe: ${n} von ${parts.length}`, pct: n / parts.length * 100, all: n === parts.length };
@@ -394,7 +397,8 @@ function progress(it) {
   if (!(it.seasons || []).length) return null;
   const listed = it.seasons.map(s => s.n);
   const seen = (it.seasonsSeen || []).filter(n => listed.includes(n));
-  const aired = it.seasons.filter(s => (s.date && s.date <= today()) || seen.includes(s.n)).map(s => s.n);
+  const rj = rejected();
+  const aired = it.seasons.filter(s => seen.includes(s.n) || (s.date && s.date <= today() && !rj.has(`s:${it.tmdbId}:${s.n}`))).map(s => s.n);
   if (!aired.length) return { label: 'Noch nicht erschienen', pct: 0, next: null, all: false };
   const next = aired.find(n => !seen.includes(n));
   const ne = newEps(it);
