@@ -318,6 +318,7 @@ async function addWithStatus(base, status, after) {
   const it = newItem(base, status);
   const done = async x => {
     await save(x);
+    if (x.media === 'movie') syncCollections().catch(() => {});
     const link = x.partOf && items.get(x.partOf);
     toast(link ? `Hinzugefügt und mit «${link.title}» verknüpft` : `${STATUS[x.status]}: ${x.title}`);
     after && after(x);
@@ -348,7 +349,7 @@ function openDetail(ref) {
       const cur = items.get(id);
       if (cur) {
         Object.assign(cur, fresh); save(cur);
-        if (cur.collection) tmdb(`/collection/${cur.collection.id}`).then(c => { cur.collParts = (c.parts || []).filter(p => p.release_date && p.release_date <= today()).sort((a, b) => a.release_date.localeCompare(b.release_date)).map(p => p.id); save(cur); }).catch(() => {});
+        if (cur.collection) tmdb(`/collection/${cur.collection.id}`).then(c => { applyColl(cur.collection.id, c); renderView(); }).catch(() => {});
       } else temp = { ...temp, ...fresh };
       if (el.isConnected) render();
     }).catch(() => {});
@@ -694,6 +695,26 @@ function renderWatch() {
   return h + (body || `<div class="empty">Deine Watchlist ist leer.<br>Tippe auf + und merk dir einen Titel.</div>`);
 }
 
+/* ========= Filmreihen ========= */
+// Teile einer Reihe allen Filmen dieser Reihe in der Liste zuweisen
+function applyColl(cid, c) {
+  const parts = (c.parts || []).filter(p => p.release_date && p.release_date <= today()).sort((a, b) => a.release_date.localeCompare(b.release_date)).map(p => p.id);
+  for (const m of items.values()) if (m.media === 'movie' && m.collection?.id === cid) { m.collParts = parts; DB.put('items', m); }
+}
+// Einmalig für alle Filme: Reihe ermitteln (auch Watchlist), fehlende Reihen-Teile laden
+async function syncCollections() {
+  if (!apiKey() || navigator.onLine === false) return;
+  const need = [...items.values()].filter(i => i.media === 'movie' && !i.collChecked);
+  await pool(need, 4, async it => {
+    if (!it.collection) Object.assign(it, fromDetails(await details('movie', it.tmdbId), 'movie'));
+    it.collChecked = true;
+    await DB.put('items', it);
+  });
+  const ids = new Set([...items.values()].filter(i => i.media === 'movie' && i.collection && !i.collParts).map(i => i.collection.id));
+  await pool([...ids], 3, async cid => applyColl(cid, await tmdb(`/collection/${cid}`)));
+  if (need.length || ids.size) renderView();
+}
+
 /* ========= Neuigkeiten (neue Staffeln, Fortsetzungen) ========= */
 let checking = false;
 const NEWS = () => (S.news = S.news || { list: [], since: null, last: 0, dismissed: [], accepted: [] });
@@ -744,8 +765,7 @@ async function checkNews(manual) {
     } else if (it.collection) {
       if (!cols.has(it.collection.id)) cols.set(it.collection.id, tmdb(`/collection/${it.collection.id}`));
       const col = await cols.get(it.collection.id);
-      it.collParts = (col.parts || []).filter(p => p.release_date && p.release_date <= today()).sort((a, b) => a.release_date.localeCompare(b.release_date)).map(p => p.id);
-      await DB.put('items', it);
+      applyColl(it.collection.id, col);
       for (const p of col.parts || []) {
         if (items.has(`movie:${p.id}`)) continue;
         const key = `m:${p.id}`;
@@ -1312,7 +1332,7 @@ $('#addBtn').onclick = openSearch;
   } catch (e) { toast('Speicher konnte nicht geöffnet werden'); }
   setTab('seen');
   updateBell();
-  setTimeout(() => { if (navigator.onLine !== false && Date.now() - (NEWS().last || 0) > 20 * 3600e3) checkNews(false); }, 2500);
+  setTimeout(async () => { try { await syncCollections(); } catch (e) {} if (navigator.onLine !== false && Date.now() - (NEWS().last || 0) > 20 * 3600e3) checkNews(false); }, 2500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 }
