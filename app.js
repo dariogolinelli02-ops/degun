@@ -396,7 +396,8 @@ const seasonDonePrompt = (it, n) => seasonSheet(it, n, { todayDate: true });
 
 /* ===== Geführter Prüf-Durchgang ===== */
 let review = null;
-const needsReview = () => [...items.values()].filter(i => missing(i).length).sort((a, b) => (a.status === 'seen' ? 0 : 1) - (b.status === 'seen' ? 0 : 1) || a.title.localeCompare(b.title));
+const needsCheck = i => missing(i).length > 0 || !i.checked;
+const needsReview = () => [...items.values()].filter(needsCheck).sort((a, b) => (a.status === 'seen' ? 0 : 1) - (b.status === 'seen' ? 0 : 1) || a.title.localeCompare(b.title));
 function startReview() {
   const ids = needsReview().map(i => i.id);
   if (!ids.length) { toast('Alles vollständig, nichts zu prüfen'); return; }
@@ -406,13 +407,13 @@ function startReview() {
 function nextReview() {
   while (review && review.i < review.ids.length) {
     const it = items.get(review.ids[review.i]);
-    if (it && missing(it).length) { openDetail(it.id); return; }
+    if (it && needsCheck(it)) { openDetail(it.id); return; }
     review.i++;
   }
   review = null;
   renderView();
   sparks();
-  toast('Prüfung abgeschlossen, alles vollständig!', null, null, 4000);
+  toast('Prüfung abgeschlossen, alles geprüft!', null, null, 4000);
 }
 
 /* ========= Neuer Eintrag ========= */
@@ -421,7 +422,7 @@ function newItem(base, status) {
     ...base, id: `${base.media}:${base.tmdbId}`, status,
     cat: base.animeGuess ? 'anime' : 'normal',
     date: null, startDate: null, rating: null, persons: [], tags: [], note: '',
-    seasonsSeen: [], seasonsNone: false, pendingSeasons: [], partOf: null, rewatch: false, where: '', added: Date.now()
+    seasonsSeen: [], seasonsNone: false, pendingSeasons: [], partOf: null, rewatch: false, where: '', added: Date.now(), checked: true
   };
   if (it.media === 'movie') {
     const t = norm(it.title);
@@ -629,7 +630,7 @@ function detailHtml(it, inList) {
   const meta = [it.year, typeLabel(it), len].filter(Boolean).join(' · ');
 
   let h = `${bar('')}<div class="body">`;
-  if (inList && review) h += `<div class="revbar"><span>Prüfen ${review.i + 1} / ${review.ids.length}</span><button class="btn small" data-rstop>Pause</button><button class="btn small pri" data-rnext>Weiter ›</button></div>`;
+  if (inList && review) h += `<div class="revbar"><span>Prüfen ${review.i + 1} / ${review.ids.length}</span><button class="btn small" data-rstop>Pause</button><button class="btn small" data-rnext>Später</button><button class="btn small pri" data-rok>Geprüft ✓</button></div>`;
   h += `<div class="khero"><div class="kbd" style="background-image:url('${esc(bg)}')"></div></div>
   <div class="kin">${poster(it.poster, 'w342', 'poster')}<div><h2>${esc(it.title)}</h2>
    ${it.original && it.original !== it.title ? `<div class="sub">${esc(it.original)}</div>` : ''}
@@ -640,6 +641,7 @@ function detailHtml(it, inList) {
    </div></div>`;
 
   if (miss.length) h += `<div class="banner miss-b"><span>Es fehlen noch: ${miss.map(k => FIELD[k]).join(', ')}</span></div>`;
+  if (inList && !it.checked) h += `<div class="banner chk-b"><span>Noch nicht geprüft. Kontrolliere alle Angaben: Status, Kategorie, Staffeln und Folgenstand, Bewertungen, Daten, Personen, Ort und Notiz.</span>${review ? '' : '<button class="btn small pri" data-rok>Geprüft ✓</button>'}</div>`;
 
   if (!inList) {
     h += ibar('add', null);
@@ -715,6 +717,13 @@ function bindDetail(el, it, render) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.open) { closeSheet(el); openDetail(b.dataset.open); return; }
+    if ('rok' in b.dataset) {
+      const m = missing(it);
+      if (m.length) { haptic(); toast('Zuerst ergänzen: ' + m.map(k => FIELD[k]).join(', ')); return; }
+      it.checked = true; await save(it); sparks(); haptic();
+      if (review) { closeSheet(el); review.i++; nextReview(); } else { render(); renderView(); }
+      return;
+    }
     if ('rnext' in b.dataset) { closeSheet(el); if (review) { review.i++; nextReview(); } return; }
     if ('rstop' in b.dataset) { review = null; closeSheet(el); renderView(); toast('Prüfung pausiert. Weiter mit «Prüfen» unter Gesehen.'); return; }
     if (b.dataset.add) { await addWithStatus(it, b.dataset.add, () => render()); return; }
@@ -1391,7 +1400,7 @@ function openImportRun() {
     const id = `${x.media_type}:${x.id}`;
     const it = items.get(id) || newItem(base, e.status);
     await hydrate(it, base);
-    Object.assign(it, { status: e.status, cat: 'anime' });
+    Object.assign(it, { status: e.status, cat: 'anime', checked: false });
     if (e.status === 'seen') { it.rating = rating; it.date = it.date || null; }
     const nums = (it.seasons || []).map(s => s.n);
     if (e.allSeasons) it.seasonsSeen = nums;
