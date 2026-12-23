@@ -721,6 +721,9 @@ function detailHtml(it, inList) {
     ${inList ? `<div class="lbl">Eigene Angabe (überschreibt)</div><input type="text" id="wh" placeholder="z.B. Crunchyroll" value="${esc(it.where || '')}">` : ''}
     ${it.trailer ? `<a class="btn pri" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;text-decoration:none" href="https://www.youtube.com/watch?v=${esc(it.trailer)}" target="_blank" rel="noopener">▶ Trailer ansehen</a>` : ''}</div>`;
 
+  const fsug = it.media === 'tv' && inList ? NEWS().list.filter(x => x.type === 'movie' && x.fromId === it.id && !items.has(`movie:${x.tmdbId}`)) : [];
+  if (fsug.length) h += `<div class="block"><h4>Filme zur Serie</h4>${fsug.map(x => `<div class="fsug">${poster(x.poster, 'w154')}<div class="t"><b>${esc(x.title)}</b><div class="fine">${x.date ? (x.date > today() ? 'Erscheint ' + fmtDate(x.date) : 'Erschienen ' + x.date.slice(0, 4)) : 'Datum offen'}</div>
+    <div class="row2"><button class="btn small pri" data-facc="${esc(x.key)}">Will ich schauen</button><button class="btn small" data-frej="${esc(x.key)}">Ablehnen</button></div></div></div>`).join('')}</div>`;
   if (films.length) h += `<div class="block"><h4>Filme</h4><div class="films">${films.map(f => `<button data-open="${esc(f.id)}">${poster(f.poster, 'w185')}<div>${esc(f.title)}</div>${scoreHtml(f.rating, 16)}</button>`).join('')}</div></div>`;
   if (it.overview) h += `<div class="block"><h4>Handlung</h4><div class="overview">${esc(it.overview)}</div></div>`;
   if (it.cast?.length) h += `<div class="block"><h4>Besetzung</h4><div class="cast">${it.cast.map(c => `<div>${c.p ? `<img loading="lazy" src="${IMG}w185${esc(c.p)}" alt="">` : '<div class="ph"></div>'}<b>${esc(c.n)}</b><div class="fine">${esc(c.c || '')}</div></div>`).join('')}</div></div>`;
@@ -736,6 +739,12 @@ function bindDetail(el, it, render) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.open) { closeSheet(el); openDetail(b.dataset.open); return; }
+    if (b.dataset.facc || b.dataset.frej) {
+      const N = NEWS(), x = N.list.find(y => y.key === (b.dataset.facc || b.dataset.frej)); if (!x) return;
+      b.disabled = true;
+      if (b.dataset.facc) { await acceptMovieNews(x); toast('Auf die Watchlist gesetzt'); } else rejectNews(x);
+      await saveSettings(); updateBell(); renderView(); render(); return;
+    }
     if ('rok' in b.dataset) {
       const m = missing(it);
       if (m.length) { haptic(); toast('Zuerst ergänzen: ' + m.map(k => FIELD[k]).join(', ')); return; }
@@ -1034,11 +1043,27 @@ function updateBell() {
   c.hidden = !n;
   $('#bell').classList.toggle('busy', checking);
 }
+/* Filme zu einer Serie auf TMDB suchen (Titel beginnt mit dem Seriennamen; bei Anime nur Animationsfilme) */
+async function seriesFilms(it) {
+  const full = norm(it.title), short = norm(String(it.title).split(/[:\-–(]/)[0]);
+  const useShort = short.length >= 4 && short !== full;
+  const res = await tmdb('/search/movie', { query: useShort ? short : full });
+  const y0 = +(it.year || 0);
+  return (res.results || []).filter(m => {
+    const t = norm(m.title), o = norm(m.original_title);
+    const anim = (m.genre_ids || []).includes(16);
+    if (it.cat === 'anime' && !anim) return false;
+    if (!m.release_date || (y0 && +m.release_date.slice(0, 4) < y0 - 1)) return false;
+    if (t.startsWith(full) || (it.original && o.startsWith(norm(it.original)))) return true;
+    return useShort && anim && t.startsWith(short + ' ');
+  }).map(m => ({ id: m.id, title: m.title, date: m.release_date, poster: m.poster_path || null }));
+}
 async function checkNews(manual) {
   if (checking || !apiKey()) return;
   checking = true; updateBell();
   const N = NEWS();
   if (!N.since) N.since = today();
+  N.list = N.list.filter(x => !(x.type === 'movie' && items.has(`movie:${x.tmdbId}`)));
   const known = new Set([...N.list.map(x => x.key), ...N.dismissed.map(x => x.key), ...N.accepted]);
   const targets = [...items.values()].filter(i => i.status === 'seen' || ACTIVE(i.status));
   const cols = new Map(), found = [];
@@ -1068,6 +1093,17 @@ async function checkNews(manual) {
         const last = Math.max(0, ...(it.seasonsSeen || []));
         found.push({ key, type: 'season', itemId: it.id, n: s.n, date: s.date || null, title: it.title, poster: s.poster || it.poster, backlog, paused: it.status === 'paused' ? last : null });
       }
+      if (manual || !it.filmsAt || Date.now() - it.filmsAt > 6 * 864e5) {
+        try { it.filmSug = await seriesFilms(it); it.filmsAt = Date.now(); await DB.put('items', it); } catch (e) {}
+      }
+      for (const m of it.filmSug || []) {
+        if (items.has(`movie:${m.id}`)) continue;
+        const key = `m:${m.id}`;
+        if (known.has(key)) continue;
+        known.add(key);
+        const released = m.date <= today();
+        found.push({ key, type: 'movie', tmdbId: m.id, fromId: it.id, date: m.date, title: m.title, poster: m.poster, backlog: released && m.date < N.since, series: null });
+      }
     } else if (it.collection) {
       if (!cols.has(it.collection.id)) cols.set(it.collection.id, tmdb(`/collection/${it.collection.id}`));
       const col = await cols.get(it.collection.id);
@@ -1091,11 +1127,24 @@ async function checkNews(manual) {
   const open = stack.find(s => s._news); if (open) open._news();
   if (manual) toast(found.length ? `${found.length} Neuigkeit${found.length > 1 ? 'en' : ''} gefunden` : 'Nichts Neues gefunden');
 }
+const newsLabel = x => x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title;
+function rejectNews(x) { const N = NEWS(); N.dismissed.push({ key: x.key, label: newsLabel(x) }); N.list = N.list.filter(y => y !== x); }
+async function acceptMovieNews(x) {
+  const src = items.get(x.fromId);
+  let base;
+  try { base = fromDetails(await details('movie', x.tmdbId), 'movie'); }
+  catch (err) { base = { media: 'movie', tmdbId: x.tmdbId, title: x.title, year: (x.date || '').slice(0, 4), poster: x.poster, genres: [], seasons: [], cast: [], providers: [] }; }
+  const it = newItem(base, 'watchlist');
+  if (src) { it.cat = src.cat; if (src.media === 'tv') it.partOf = src.id; else it.seqOf = src.id; }
+  await save(it);
+  const N = NEWS(); N.accepted.push(x.key); N.list = N.list.filter(y => y !== x);
+}
 function newsCard(x) {
   const soon = !x.released && (!x.date || x.date > today());
   const when = x.released ? 'Jetzt verfügbar' : x.date ? (soon ? `Angekündigt: ${fmtDate(x.date)}` : (x.backlog ? `Erschienen ${x.date.slice(0, 4)}` : `Jetzt verfügbar seit ${fmtDate(x.date)}`)) : 'Angekündigt, Datum offen';
   const head = x.type === 'season' ? `${esc(x.title)}: Staffel ${x.n}` : x.type === 'episodes' ? `${esc(x.title)}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''} in Staffel ${x.n}` : esc(x.title);
-  const from = x.type === 'movie' && items.get(x.fromId) ? `Fortsetzung zu «${esc(items.get(x.fromId).title)}»` : '';
+  const fs = x.type === 'movie' && items.get(x.fromId);
+  const from = fs ? (fs.media === 'tv' ? `Film zur Serie «${esc(fs.title)}»` : `Fortsetzung zu «${esc(fs.title)}»`) : '';
   return `<div class="ncard">${poster(x.poster, 'w154')}<div class="t"><b>${head}</b>
     <span class="badge ${soon ? 'or' : 'ok'}">${esc(when)}</span>
     ${from ? `<div class="fine">${from}</div>` : ''}
@@ -1140,15 +1189,7 @@ function openNews() {
       } else if (x.type === 'season') {
         const it = items.get(x.itemId);
         if (it) { it.pendingSeasons = [...(it.pendingSeasons || []).filter(p => p.n !== x.n), { n: x.n, date: x.date }]; await save(it); }
-      } else {
-        const src = items.get(x.fromId);
-        let base;
-        try { base = fromDetails(await details('movie', x.tmdbId), 'movie'); }
-        catch (err) { base = { media: 'movie', tmdbId: x.tmdbId, title: x.title, year: (x.date || '').slice(0, 4), poster: x.poster, genres: [], seasons: [], cast: [], providers: [] }; }
-        const it = newItem(base, 'watchlist');
-        if (src) { it.cat = src.cat; it.seqOf = src.id; }
-        await save(it);
-      }
+      } else { await acceptMovieNews(x); toast('Auf die Watchlist gesetzt'); await saveSettings(); updateBell(); renderView(); render(); return; }
       N.accepted.push(x.key);
       N.list = N.list.filter(y => y !== x);
       toast('Auf die Watchlist gesetzt');
