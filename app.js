@@ -188,7 +188,7 @@ document.addEventListener('click', e => { const c = e.target.closest('[data-clos
 
 /* ========= Pflicht-Formular (Gesehen / Am Schauen / Unterbrochen) ========= */
 const ACTIVE = s => s === 'watching' || s === 'paused';
-const FIELD = { cat: 'Kategorie', rating: 'Bewertung', date: 'Gesehen am', seasons: 'Staffeln', persons: 'Mit wem', tags: 'Wo', rewatch: 'Rewatch' };
+const FIELD = { cat: 'Kategorie', rating: 'Bewertung', date: 'Gesehen am', seasons: 'Staffeln', persons: 'Mit wem', tags: 'Wo', rewatch: 'Rewatch', eps: 'Folgenstand bestätigen' };
 function missing(it, status = it.status) {
   const m = [];
   if (!it.cat) m.push('cat');
@@ -196,6 +196,7 @@ function missing(it, status = it.status) {
   if (it.media === 'tv') {
     const has = (it.seasonsSeen || []).length > 0;
     if (status === 'seen' ? !has : !(has || it.seasonsNone)) m.push('seasons');
+    if (has && !it.epsConfirmed && (it.seasons || []).some(s => it.seasonsSeen.includes(s.n))) m.push('eps');
   }
   if (!(it.persons || []).length) m.push('persons');
   if (!(it.tags || []).length) m.push('tags');
@@ -226,6 +227,8 @@ function editForm(it, target, onDone) {
     seasonsNone: !!it.seasonsNone,
     persons: [...(it.persons || [])],
     tags: [...(it.tags || [])],
+    eps: { ...(it.epsSeen || {}) },
+    epsConfirmed: true,
     rewatch: it.rewatch === true ? true : (it.status === 'seen' && typeof it.rewatch === 'boolean' ? it.rewatch : undefined)
   };
   const el = openSheet('', { short: true });
@@ -243,7 +246,11 @@ function editForm(it, target, onDone) {
       h += L('seasons', 'Gesehene Staffeln');
       h += (it.seasons || []).length
         ? `<div class="chips">${it.seasons.map(s => `<button class="chip ${d.seasonsSeen.includes(s.n) ? 'on' : ''}" data-fs="${s.n}">S${s.n}</button>`).join('')}
-          ${target !== 'seen' ? `<button class="chip ${d.seasonsNone && !d.seasonsSeen.length ? 'on' : ''}" data-fnone>Noch keine fertig</button>` : ''}</div>`
+          ${target !== 'seen' ? `<button class="chip ${d.seasonsNone && !d.seasonsSeen.length ? 'on' : ''}" data-fnone>Noch keine fertig</button>` : ''}</div>
+          ${it.seasons.filter(s => d.seasonsSeen.includes(s.n) && airedEps(it, s.n) > 0).map(s => {
+            const tot = airedEps(it, s.n), cur = Math.min(d.eps[s.n] ?? tot, tot);
+            return `<div class="epsrow"><span>S${s.n}: gesehen bis Folge</span><input type="number" inputmode="numeric" min="1" max="${tot}" value="${cur}" data-feps="${s.n}"><span>von ${tot}</span></div>`;
+          }).join('')}`
         : '<div class="fine">Staffeln werden geladen…</div>';
     }
     h += `${L('persons', 'Mit wem')}<div class="chips">${personChips(d.persons, 'fp')}</div>
@@ -257,6 +264,7 @@ function editForm(it, target, onDone) {
       bindRating($('#frt', pane), v => { d.rating = v; });
       $('#fdt', pane).onchange = e => { d.date = e.target.value || undefined; draw(); };
     }
+    pane.querySelectorAll('[data-feps]').forEach(inp => inp.onchange = () => { const n = +inp.dataset.feps, tot = airedEps(it, n); d.eps[n] = Math.max(1, Math.min(tot, Math.round(+inp.value || 0))); });
   };
   pane.onclick = async e => {
     const b = e.target.closest('button');
@@ -273,7 +281,8 @@ function editForm(it, target, onDone) {
     else if ('newtag' in x) { const t = (prompt('Name des neuen Tags') || '').trim(); if (!t) return; if (!allTags().includes(t)) { S.tags.push(t); await saveSettings(); } if (!d.tags.includes(t)) d.tags.push(t); }
     else if (b.id === 'fsave') {
       if (missing({ ...it, ...d }, target).length) return;
-      const out = { ...d, status: target };
+      const { eps, ...rest } = d;
+      const out = { ...rest, status: target, epsSeen: { ...(it.epsSeen || {}), ...eps } };
       if (target !== 'seen') { delete out.rating; delete out.date; if (it.rewatch === undefined) out.rewatch = false; }
       Object.assign(it, out);
       it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.kind === 'eps' || !it.seasonsSeen.includes(p.n));
@@ -471,10 +480,12 @@ function detailHtml(it, inList) {
         ${it.status !== 'watchlist' ? `<div class="lbl">Gesehen (antippen)</div><div class="chips">
         ${it.seasons.map(s => `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
         ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>
+        ${miss.includes('eps') ? `<div class="lbl miss">Folgenstand prüfen · fehlt</div><div class="fine">TMDB fasst bei manchen Animes mehrere Staffeln zusammen. Stimmt die Folgenzahl unten? Sonst korrigieren.</div>` : ''}
         ${it.seasons.filter(s => it.seasonsSeen.includes(s.n) && airedEps(it, s.n) > 0).map(s => {
           const tot = airedEps(it, s.n), cur = Math.min((it.epsSeen || {})[s.n] ?? tot, tot);
           return `<div class="epsrow"><span>S${s.n}: gesehen bis Folge</span><input type="number" inputmode="numeric" min="1" max="${tot}" value="${cur}" data-epsin="${s.n}"><span>von ${tot}</span></div>`;
-        }).join('')}` : ''}</div>`;
+        }).join('')}
+        ${miss.includes('eps') ? `<button class="btn pri" data-epsok style="width:100%;margin-top:12px">Folgenstand stimmt</button>` : ''}` : ''}</div>`;
     }
     if (it.media === 'movie') {
       const series = [...items.values()].filter(x => x.media === 'tv').sort((a, b) => a.title.localeCompare(b.title));
@@ -527,9 +538,12 @@ function bindDetail(el, it, render) {
       else if (it.epsSeen) { const e2 = { ...it.epsSeen }; delete e2[n]; it.epsSeen = e2; }
       haptic(); await save(it); render();
       if (adding && wasPending && it.status === 'seen') seasonDonePrompt(it, n);
+    } else if ('epsok' in b.dataset) {
+      for (const n of it.seasonsSeen) if ((it.epsSeen || {})[n] == null) markEps(it, n);
+      it.epsConfirmed = true; haptic(); await save(it); render();
     } else if (b.dataset.epsdone) {
       const n = +b.dataset.epsdone;
-      markEps(it, n);
+      markEps(it, n); it.epsConfirmed = true;
       it.pendingSeasons = (it.pendingSeasons || []).filter(p => !(p.kind === 'eps' && p.n === n));
       haptic(); await save(it); render();
       if (it.status === 'seen') seasonDonePrompt(it, n);
@@ -573,6 +587,8 @@ function bindDetail(el, it, render) {
     const v = Math.max(1, Math.min(tot, Math.round(+inp.value || 0)));
     const before = (it.epsSeen || {})[n] ?? tot;
     it.epsSeen = { ...(it.epsSeen || {}), [n]: v };
+    for (const m of it.seasonsSeen) if (it.epsSeen[m] == null) markEps(it, m);
+    it.epsConfirmed = true;
     const wasPending = (it.pendingSeasons || []).some(p => p.kind === 'eps' && p.n === n);
     if (v >= tot) it.pendingSeasons = (it.pendingSeasons || []).filter(p => !(p.kind === 'eps' && p.n === n));
     else { const N = NEWS(), k = `e:${it.tmdbId}:${n}:${tot}`; if (!N.accepted.includes(k)) N.accepted.push(k); N.list = N.list.filter(x => x.key !== k); await saveSettings(); updateBell(); }
