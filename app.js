@@ -124,7 +124,7 @@ function fromDetails(d, media) {
     providersAt: Date.now(),
     tvStatus: media === 'tv' ? (d.status || null) : null,
     lastEp: d.last_episode_to_air ? { s: d.last_episode_to_air.season_number, e: d.last_episode_to_air.episode_number } : null,
-    nextEp: d.next_episode_to_air ? { s: d.next_episode_to_air.season_number, date: d.next_episode_to_air.air_date } : null,
+    nextEp: d.next_episode_to_air ? { s: d.next_episode_to_air.season_number, e: d.next_episode_to_air.episode_number, date: d.next_episode_to_air.air_date } : null,
     collection: d.belongs_to_collection ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name } : null,
     animeGuess: (d.genres || []).some(g => g.id === 16)
   };
@@ -296,7 +296,7 @@ function editForm(it, target, onDone) {
   };
   draw();
   if (it.media === 'tv' && !(it.seasons || []).length && apiKey()) {
-    details('tv', it.tmdbId).then(r => { Object.assign(it, fromDetails(r, 'tv')); if (el.isConnected) draw(); }).catch(() => {});
+    details('tv', it.tmdbId).then(r => hydrate(it, fromDetails(r, 'tv'))).then(() => { if (el.isConnected) draw(); }).catch(() => {});
   }
 }
 // Neue Staffel einer gesehenen Serie fertig: Bewertung anpassen, Datum = heute
@@ -358,10 +358,12 @@ function openDetail(ref) {
       const fresh = fromDetails(d, it0.media);
       const cur = items.get(id);
       if (cur) {
-        Object.assign(cur, fresh); save(cur);
+        hydrate(cur, fresh).then(() => { save(cur); if (el.isConnected) render(); });
         if (cur.collection) tmdb(`/collection/${cur.collection.id}`).then(c => { applyColl(cur.collection.id, c); renderView(); }).catch(() => {});
-      } else temp = { ...temp, ...fresh };
-      if (el.isConnected) render();
+        return;
+      }
+      const t2 = { ...temp };
+      hydrate(t2, fresh).then(() => { temp = t2; if (el.isConnected) render(); });
     }).catch(() => {});
   }
 }
@@ -379,6 +381,81 @@ function airedEps(it, n) {
   const l = it.lastEp;
   if (l) { if (n === l.s) return l.e; if (n > l.s) return 0; }
   return se.eps || 0;
+}
+/* ===== Echte Staffeln über TMDB-Episodengruppen («Seasons») =====
+   TMDB legt bei vielen Animes alle Staffeln in eine «Staffel 1» zusammen. Gibt es eine
+   Episodengruppe «Seasons», nutzt die App deren Aufteilung. Rohdaten bleiben in raw*. */
+const toRanges = eps => {
+  const out = [];
+  for (const e of eps) { const l = out[out.length - 1]; if (l && l[0] === e.season_number && e.episode_number === l[2] + 1) l[2] = e.episode_number; else out.push([e.season_number, e.episode_number, e.episode_number]); }
+  return out;
+};
+async function findGroup(tvId, regular) {
+  const r = await tmdb(`/tv/${tvId}/episode_groups`);
+  const cands = (r.results || []).filter(g => g.type === 6 && /season|staffel/i.test(g.name));
+  for (const c of cands) {
+    const d = await tmdb(`/tv/episode_group/${c.id}`);
+    const gs = (d.groups || []).filter(x => x.episodes?.length && x.episodes.every(e => e.season_number > 0)).sort((a, b) => a.order - b.order);
+    if (gs.length > regular) return {
+      id: c.id,
+      seasons: gs.map((x, i) => {
+        const eps = [...x.episodes].sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
+        const dates = eps.map(e => e.air_date).filter(Boolean).sort();
+        return { n: i + 1, eps: eps.length, date: dates[0] || null, cover: toRanges(eps) };
+      })
+    };
+  }
+  return null;
+}
+function locateEp(it, S, E) {
+  for (const s of it.eg.seasons) { let idx = 0; for (const [cs, a, b] of s.cover) { if (cs === S && E >= a && E <= b) return { s: s.n, e: idx + E - a + 1 }; idx += b - a + 1; } }
+  return null;
+}
+function applyGroups(it) {
+  if (!it.eg || it.seasonMode !== 'eg') return;
+  const seasons = it.eg.seasons.map(s => ({ n: s.n, eps: s.eps, date: s.date, poster: null }));
+  let lastEp = null;
+  if (it.rawLastEp) {
+    lastEp = locateEp(it, it.rawLastEp.s, it.rawLastEp.e);
+    if (!lastEp) { // neuere Folgen, die die Gruppe noch nicht kennt: an die letzte Staffel hängen
+      const L = seasons[seasons.length - 1];
+      const maxCov = Math.max(0, ...it.eg.seasons.flatMap(s => s.cover.filter(c => c[0] === it.rawLastEp.s).map(c => c[2])));
+      L.eps += Math.max(0, it.rawLastEp.e - maxCov);
+      lastEp = { s: L.n, e: L.eps };
+    }
+  }
+  it.seasons = seasons;
+  it.lastEp = lastEp;
+  if (it.rawNextEp) { const l = it.rawNextEp.e ? locateEp(it, it.rawNextEp.s, it.rawNextEp.e) : null; it.nextEp = { s: l ? l.s : (lastEp ? lastEp.s : seasons.length), date: it.rawNextEp.date }; }
+}
+// Bisherige Folgenstände (TMDB-Nummerierung) in echte Staffeln umrechnen
+function migrateToGroups(it) {
+  const raw = it.rawSeasons || [];
+  const rawAired = n => { const se = raw.find(x => x.n === n); if (!se) return 0; const l = it.rawLastEp; if (l) { if (n === l.s) return l.e; if (n > l.s) return 0; } return se.eps || 0; };
+  const watched = {};
+  for (const n of it.seasonsSeen || []) if (raw.some(x => x.n === n)) watched[n] = (it.epsSeen || {})[n] ?? rawAired(n);
+  const seen = [], eps = {};
+  for (const s of it.eg.seasons) {
+    let c = 0;
+    for (const [cs, a, b] of s.cover) if (watched[cs] != null) c += Math.max(0, Math.min(b, watched[cs]) - a + 1);
+    if (c > 0) { seen.push(s.n); eps[s.n] = c; }
+  }
+  if ((it.seasonsSeen || []).length) { it.seasonsSeen = seen; it.epsSeen = eps; }
+  it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.kind !== 'eps');
+  it.seasonMode = 'eg';
+}
+async function hydrate(it, fresh) {
+  Object.assign(it, fresh, { rawSeasons: fresh.seasons, rawLastEp: fresh.lastEp, rawNextEp: fresh.nextEp });
+  if (it.media !== 'tv') return it;
+  if (!it.egAt || Date.now() - it.egAt > 20 * 3600e3) {
+    try {
+      const eg = fresh.seasons.length <= 2 ? await findGroup(it.tmdbId, fresh.seasons.length) : null;
+      it.egAt = Date.now();
+      if (eg) { it.eg = eg; if (it.seasonMode !== 'eg') migrateToGroups(it); }
+    } catch (e) {}
+  }
+  applyGroups(it);
+  return it;
 }
 function markEps(it, n) { it.epsSeen = { ...(it.epsSeen || {}), [n]: airedEps(it, n) }; }
 // In der Glocke abgelehnte Staffeln, Folgen und Filme zählen nicht zum Fortschritt
@@ -771,7 +848,7 @@ async function checkNews(manual) {
   const cols = new Map(), found = [];
   await pool(targets, 4, async it => {
     const fresh = fromDetails(await details(it.media, it.tmdbId), it.media);
-    Object.assign(it, fresh);
+    await hydrate(it, fresh);
     await DB.put('items', it);
     if (it.media === 'tv') {
       let base = false;
@@ -1129,7 +1206,8 @@ function openImportRun() {
     catch (err) { base = { media: x.media_type, tmdbId: x.id, title: x.title || x.name, year: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path, backdrop: x.backdrop_path, genres: [], seasons: [], cast: [], providers: [], overview: x.overview || '', animeGuess: true }; }
     const id = `${x.media_type}:${x.id}`;
     const it = items.get(id) || newItem(base, e.status);
-    Object.assign(it, base, { status: e.status, cat: 'anime' });
+    await hydrate(it, base);
+    Object.assign(it, { status: e.status, cat: 'anime' });
     if (e.status === 'seen') { it.rating = rating; it.date = it.date || null; }
     const nums = (it.seasons || []).map(s => s.n);
     if (e.allSeasons) it.seasonsSeen = nums;
