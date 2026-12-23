@@ -436,3 +436,4 @@ button.bar-row{width:100%;background:none;border:0;padding:3px 0;color:inherit;f
 .end .btn{margin-top:16px;width:100%}
 .story.paused .stbars{opacity:.4}
 .cols>button{flex:1;gap:3px;font-size:11px;min-width:0}
+.chip.soonc{opacity:.55;border-style:dashed;cursor:default;font-size:13px}

@@ -306,7 +306,7 @@ function editForm(it, target, onDone) {
     if (it.media === 'tv') {
       h += L('seasons', 'Gesehene Staffeln');
       h += (it.seasons || []).length
-        ? `<div class="chips">${it.seasons.map(s => `<button class="chip ${d.seasonsSeen.includes(s.n) ? 'on' : ''}" data-fs="${s.n}">S${s.n}</button>`).join('')}
+        ? `<div class="chips">${it.seasons.map(s => !outSeason(s) && !d.seasonsSeen.includes(s.n) ? `<span class="chip soonc">S${s.n} · ${s.date ? 'ab ' + fmtDate(s.date) : 'angekündigt'}</span>` : `<button class="chip ${d.seasonsSeen.includes(s.n) ? 'on' : ''}" data-fs="${s.n}">S${s.n}</button>`).join('')}
           ${target !== 'seen' ? `<button class="chip ${d.seasonsNone && !d.seasonsSeen.length ? 'on' : ''}" data-fnone>Noch keine fertig</button>` : ''}</div>
           ${it.seasons.filter(s => d.seasonsSeen.includes(s.n) && airedEps(it, s.n) > 0).map(s => {
             const tot = airedEps(it, s.n), cur = Math.min(d.eps[s.n] ?? tot, tot);
@@ -634,10 +634,16 @@ const SICON = { watchlist: '<path d="M6 3h12v18l-6-4-6 4z"/>', watching: '<circl
 const SLABEL = { watchlist: 'Watchlist', watching: 'Schaue ich', paused: 'Pausiert', seen: 'Gesehen' };
 const ibar = (attr, cur) => `<div class="ibar">${Object.keys(SICON).map(k => `<button class="${cur === k ? 'on' : ''}" data-${attr}="${k}"><svg viewBox="0 0 24 24">${SICON[k]}</svg>${SLABEL[k]}</button>`).join('')}</div>`;
 
+const outSeason = s => (s.eps || 0) > 0 && (!s.date || s.date <= today());
+function seasonsLen(it) {
+  const out = (it.seasons || []).filter(outSeason), soon = (it.seasons || []).filter(x => !outSeason(x));
+  if (!out.length && !soon.length) return '';
+  return [out.length ? `${out.length} Staffel${out.length > 1 ? 'n' : ''} · ${out.reduce((a, x) => a + (x.eps || 0), 0)} Folgen` : 'Noch keine Staffel erschienen', soon.length ? `${soon.map(x => 'S' + x.n).join(', ')} angekündigt` : ''].filter(Boolean).join(' · ');
+}
 function detailHtml(it, inList) {
   const len = it.media === 'movie'
     ? (it.runtime ? `${Math.floor(it.runtime / 60)} h ${it.runtime % 60} min` : '')
-    : (it.seasons?.length ? `${it.seasons.length} Staffel${it.seasons.length > 1 ? 'n' : ''} · ${it.seasons.reduce((a, s) => a + (s.eps || 0), 0)} Folgen` : '');
+    : seasonsLen(it);
   const parent = it.partOf && items.get(it.partOf);
   const prev = it.seqOf && items.get(it.seqOf);
   const films = it.media === 'tv' ? [...items.values()].filter(x => x.partOf === it.id) : [];
@@ -695,7 +701,7 @@ function detailHtml(it, inList) {
         ${rj.length ? `<div class="rejbox"><div><b>${it.dropped ? `Abgebrochen${it.seasonsSeen.length ? ' nach S' + Math.max(...it.seasonsSeen) : ''}` : esc(seasonRanges(rj)) + ' abgelehnt'}</b><span>${it.dropped ? 'Du schaust nicht weiter. Neue Staffeln werden nicht mehr gemeldet.' : 'Du schaust hier nicht weiter. Diese Staffeln zählen nicht zum Fortschritt.'}</span></div><button class="btn small" data-unreject>Doch weiterschauen</button></div>` : ''}
         ${pend.filter(p => p.kind !== 'eps').length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Vorgemerkt: ${pend.filter(p => p.kind !== 'eps').map(p => `S${p.n}${p.date && p.date > today() ? ' ab ' + fmtDate(p.date) : ''}`).join(', ')}</div>` : ''}
         ${it.status !== 'watchlist' ? `<div class="lbl">Gesehen (antippen)</div><div class="chips">
-        ${it.seasons.map(s => `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''} ${rj.includes(s.n) ? 'rejc' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
+        ${it.seasons.map(s => !outSeason(s) && !it.seasonsSeen.includes(s.n) ? `<span class="chip soonc">S${s.n} · ${s.date ? 'ab ' + fmtDate(s.date) : 'angekündigt'}</span>` : `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''} ${rj.includes(s.n) ? 'rejc' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
         ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>
         ${rateSeasons(it).length ? `<div class="lbl ${miss.includes('srating') || miss.includes('sdate') ? 'miss' : ''}">Bewertung und Datum pro Staffel${miss.includes('srating') || miss.includes('sdate') ? ' · fehlt' : ''}</div>
           <div class="slist">${rateSeasons(it).map(n => { const r = (it.sRatings || {})[n], d = (it.sDates || {})[n]; return `<button class="srow ${r == null || d === undefined ? 'open' : ''}" data-srate="${n}"><b>S${n}</b>${r != null ? scoreHtml(r, 20) : '<span class="need">bewerten</span>'}<span class="sd">${d ? fmtDate(d) : d === null ? 'Datum unbekannt' : '<span class="need">Datum fehlt</span>'}</span><span class="chev">›</span></button>`; }).join('')}</div>` : ''}
