@@ -463,14 +463,18 @@ function detailHtml(it, inList) {
     if (it.media === 'tv' && it.seasons?.length) {
       const pend = pendingOpen(it);
       h += `<div class="block">${H('seasons', 'Staffeln')}
-        ${pr ? `<div class="progress-big"><b>${pr.all ? 'Alle Staffeln gesehen <span class="okc inl">✓</span>' : pr.newEps?.length && !pr.next ? `Neue Folgen in Staffel ${pr.newEps[0].n}` : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
+        ${pr ? `<div class="progress-big"><b>${pr.all ? 'Alle Staffeln gesehen <span class="okc inl">✓</span>' : pr.newEps?.length && !pr.next ? `Weiter bei Staffel ${pr.newEps[0].n}, Folge ${pr.newEps[0].total - pr.newEps[0].count + 1}` : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
           <span>${esc(pr.label)}${it.tvStatus ? ` · ${esc(TVSTATUS[it.tvStatus] || it.tvStatus)}` : ''}${it.nextEp?.date ? ` · Nächste Folge S${it.nextEp.s} am ${fmtDate(it.nextEp.date)}` : ''}</span>
           <div class="prog"><i style="width:${pr.pct}%"></i></div></div>` : ''}
         ${(pr?.newEps || []).map(x => `<div class="row2" style="margin:8px 0"><span class="badge or" style="flex:1;margin:0">S${x.n}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''}</span><button class="btn small blue" data-epsdone="${x.n}" style="flex:none">Gesehen</button></div>`).join('')}
         ${pend.filter(p => p.kind !== 'eps').length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Vorgemerkt: ${pend.filter(p => p.kind !== 'eps').map(p => `S${p.n}${p.date && p.date > today() ? ' ab ' + fmtDate(p.date) : ''}`).join(', ')}</div>` : ''}
         ${it.status !== 'watchlist' ? `<div class="lbl">Gesehen (antippen)</div><div class="chips">
         ${it.seasons.map(s => `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
-        ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>` : ''}</div>`;
+        ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>
+        ${it.seasons.filter(s => it.seasonsSeen.includes(s.n) && airedEps(it, s.n) > 0).map(s => {
+          const tot = airedEps(it, s.n), cur = Math.min((it.epsSeen || {})[s.n] ?? tot, tot);
+          return `<div class="epsrow"><span>S${s.n}: gesehen bis Folge</span><input type="number" inputmode="numeric" min="1" max="${tot}" value="${cur}" data-epsin="${s.n}"><span>von ${tot}</span></div>`;
+        }).join('')}` : ''}</div>`;
     }
     if (it.media === 'movie') {
       const series = [...items.values()].filter(x => x.media === 'tv').sort((a, b) => a.title.localeCompare(b.title));
@@ -564,6 +568,17 @@ function bindDetail(el, it, render) {
   on('#du', 'change', async e => { const d = $('#dd', pane); d.disabled = e.target.checked; it.date = e.target.checked ? null : (d.value || today()); if (!e.target.checked && !d.value) d.value = it.date; await save(it); });
   on('#dd', 'change', async e => { it.date = e.target.value || null; await save(it); });
   on('#sd', 'change', async e => { it.startDate = e.target.value || null; await save(it); });
+  pane.querySelectorAll('[data-epsin]').forEach(inp => inp.addEventListener('change', async () => {
+    const n = +inp.dataset.epsin, tot = airedEps(it, n);
+    const v = Math.max(1, Math.min(tot, Math.round(+inp.value || 0)));
+    const before = (it.epsSeen || {})[n] ?? tot;
+    it.epsSeen = { ...(it.epsSeen || {}), [n]: v };
+    const wasPending = (it.pendingSeasons || []).some(p => p.kind === 'eps' && p.n === n);
+    if (v >= tot) it.pendingSeasons = (it.pendingSeasons || []).filter(p => !(p.kind === 'eps' && p.n === n));
+    else { const N = NEWS(), k = `e:${it.tmdbId}:${n}:${tot}`; if (!N.accepted.includes(k)) N.accepted.push(k); N.list = N.list.filter(x => x.key !== k); await saveSettings(); updateBell(); }
+    await save(it); render();
+    if (v >= tot && v > before && wasPending && it.status === 'seen') seasonDonePrompt(it, n);
+  }));
   on('#po', 'change', async e => { it.partOf = e.target.value || null; await save(it); render(); });
   on('#wh', 'change', async e => { it.where = e.target.value.trim(); await save(it); });
   on('#nt', 'change', async e => { it.note = e.target.value; await save(it); });

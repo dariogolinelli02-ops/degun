@@ -216,3 +216,6 @@ details summary{cursor:pointer;padding:6px 0}
 .okc.inl{position:static;display:inline-block;vertical-align:middle;margin-left:6px;font-family:Inter,sans-serif}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:46px;max-width:100%;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left}
+.epsrow{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:#d5daea}
+.epsrow input{width:76px;flex:none;text-align:center;padding:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;font-size:16px}
+.epsrow span:last-child{color:var(--mute)}
