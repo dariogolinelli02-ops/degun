@@ -210,3 +210,9 @@ details summary{cursor:pointer;padding:6px 0}
 .ncard img,.ncard .ph{width:62px;height:93px;border-radius:8px;object-fit:cover;flex:none}
 .ncard .t b{display:block;margin-bottom:4px}
 .btn:disabled{opacity:.4}
+.row.hp{padding-bottom:24px}
+.row .prog{position:absolute;left:72px;right:38px;bottom:11px;margin:0}
+.okc{position:absolute;right:10px;bottom:4px;width:20px;height:20px;border-radius:50%;background:var(--green);color:#052a14;font-size:13px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 0 10px rgba(51,209,122,.6)}
+.okc.inl{position:static;display:inline-block;vertical-align:middle;margin-left:6px;font-family:Inter,sans-serif}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:46px;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}

@@ -344,7 +344,10 @@ function openDetail(ref) {
     details(it0.media, it0.tmdbId).then(d => {
       const fresh = fromDetails(d, it0.media);
       const cur = items.get(id);
-      if (cur) { Object.assign(cur, fresh); save(cur); } else temp = { ...temp, ...fresh };
+      if (cur) {
+        Object.assign(cur, fresh); save(cur);
+        if (cur.collection) tmdb(`/collection/${cur.collection.id}`).then(c => { cur.collParts = (c.parts || []).filter(p => p.release_date && p.release_date <= today()).sort((a, b) => a.release_date.localeCompare(b.release_date)).map(p => p.id); save(cur); }).catch(() => {});
+      } else temp = { ...temp, ...fresh };
       if (el.isConnected) render();
     }).catch(() => {});
   }
@@ -357,12 +360,22 @@ function seasonRanges(ns) {
   return out.map(([a, b]) => a === b ? `S${a}` : `S${a}–${b}`).join(', ');
 }
 function progress(it) {
-  if (it.media !== 'tv' || !(it.seasons || []).length) return null;
-  const aired = it.seasons.filter(s => s.date && s.date <= today()).map(s => s.n);
-  const total = aired.length || it.seasons.length;
-  const seen = it.seasonsSeen || [];
+  if (it.media === 'movie') {
+    const parts = it.collParts || [];
+    if (parts.length > 1) {
+      const n = parts.filter(id => items.get(`movie:${id}`)?.status === 'seen').length;
+      return { label: `Reihe: ${n} von ${parts.length}`, pct: n / parts.length * 100, all: n === parts.length };
+    }
+    const done = it.status === 'seen';
+    return { label: '', pct: done ? 100 : 0, all: done };
+  }
+  if (!(it.seasons || []).length) return null;
+  const listed = it.seasons.map(s => s.n);
+  const seen = (it.seasonsSeen || []).filter(n => listed.includes(n));
+  const aired = it.seasons.filter(s => (s.date && s.date <= today()) || seen.includes(s.n)).map(s => s.n);
+  if (!aired.length) return { label: 'Noch nicht erschienen', pct: 0, next: null, all: false };
   const next = aired.find(n => !seen.includes(n));
-  return { label: seen.length ? `${seasonRanges(seen)} von ${total}` : `0 von ${total}`, pct: Math.min(100, seen.filter(n => !aired.length || aired.includes(n)).length / total * 100), next, all: !next && aired.length > 0 };
+  return { label: `${seen.length ? seasonRanges(seen) : '0'} von ${aired.length}`, pct: seen.length / aired.length * 100, next, all: !next };
 }
 const pendingOpen = it => (it.pendingSeasons || []).filter(p => !(it.seasonsSeen || []).includes(p.n));
 
@@ -417,7 +430,7 @@ function detailHtml(it, inList) {
     if (it.media === 'tv' && it.seasons?.length) {
       const pend = pendingOpen(it);
       h += `<div class="block">${H('seasons', 'Staffeln')}
-        ${pr ? `<div class="progress-big"><b>${pr.all ? 'Alle Staffeln gesehen' : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
+        ${pr ? `<div class="progress-big"><b>${pr.all ? 'Alle Staffeln gesehen <span class="okc inl">✓</span>' : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
           <span>${esc(pr.label)}${it.tvStatus ? ` · ${esc(TVSTATUS[it.tvStatus] || it.tvStatus)}` : ''}${it.nextEp?.date ? ` · Nächste Folge S${it.nextEp.s} am ${fmtDate(it.nextEp.date)}` : ''}</span>
           <div class="prog"><i style="width:${pr.pct}%"></i></div></div>` : ''}
         ${pend.length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Vorgemerkt: ${pend.map(p => `S${p.n}${p.date && p.date > today() ? ' ab ' + fmtDate(p.date) : ''}`).join(', ')}</div>` : ''}
@@ -563,13 +576,14 @@ function rowHtml(it, extra = '') {
   const sub = [it.year, typeLabel(it), it.status === 'seen' ? (it.date ? fmtDate(it.date) : 'Datum unbekannt') : ''].filter(Boolean).join(' · ');
   const pr = it.status !== 'watchlist' ? progress(it) : null;
   const inc = missing(it).length > 0;
-  return `<div class="rowwrap"><div class="row" data-id="${esc(it.id)}">${poster(it.poster, 'w154')}
+  return `<div class="rowwrap"><div class="row ${pr ? 'hp' : ''}" data-id="${esc(it.id)}">${poster(it.poster, 'w154')}
     <div class="t"><b>${esc(it.title)}${inc ? '<i class="dot" title="Unvollständig"></i>' : ''}</b><span>${esc(sub)}</span>
     ${parent ? `<span class="badge or" data-open="${esc(parent.id)}">${esc(parent.title)}</span>` : ''}
-    ${pr ? `<span class="badge">${esc(pr.label)}</span>` : ''}
+    ${pr && pr.label ? `<span class="badge">${esc(pr.label)}</span>` : ''}
     ${it.rewatch ? '<span class="badge">Rewatch</span>' : ''}${extra}
-    ${pr ? `<div class="prog"><i style="width:${pr.pct}%"></i></div>` : ''}</div>
-    ${it.status === 'seen' && it.rating != null ? `<div class="score">★ ${fmtRating(it.rating)}</div>` : ''}</div></div>`;
+    </div>
+    ${it.status === 'seen' && it.rating != null ? `<div class="score">★ ${fmtRating(it.rating)}</div>` : ''}
+    ${pr ? `<div class="prog"><i style="width:${pr.pct}%"></i></div>${pr.all ? '<span class="okc">✓</span>' : ''}` : ''}</div></div>`;
 }
 function segHtml(key, val, opts, cls = '') {
   return `<div class="seg ${cls}">${opts.map(([v, l]) => `<button data-seg="${key}" data-v="${v}" class="${val === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -683,6 +697,8 @@ async function checkNews(manual) {
     } else if (it.collection) {
       if (!cols.has(it.collection.id)) cols.set(it.collection.id, tmdb(`/collection/${it.collection.id}`));
       const col = await cols.get(it.collection.id);
+      it.collParts = (col.parts || []).filter(p => p.release_date && p.release_date <= today()).sort((a, b) => a.release_date.localeCompare(b.release_date)).map(p => p.id);
+      await DB.put('items', it);
       for (const p of col.parts || []) {
         if (items.has(`movie:${p.id}`)) continue;
         const key = `m:${p.id}`;
