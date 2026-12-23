@@ -396,7 +396,7 @@ const seasonDonePrompt = (it, n) => seasonSheet(it, n, { todayDate: true });
 
 /* ===== Geführter Prüf-Durchgang ===== */
 let review = null;
-const needsCheck = i => missing(i).length > 0 || !i.checked;
+const needsCheck = i => missing(i).length > 0 || i.checked === false;
 const needsReview = () => [...items.values()].filter(needsCheck).sort((a, b) => (a.status === 'seen' ? 0 : 1) - (b.status === 'seen' ? 0 : 1) || a.title.localeCompare(b.title));
 function startReview() {
   const ids = needsReview().map(i => i.id);
@@ -641,7 +641,7 @@ function detailHtml(it, inList) {
    </div></div>`;
 
   if (miss.length) h += `<div class="banner miss-b"><span>Es fehlen noch: ${miss.map(k => FIELD[k]).join(', ')}</span></div>`;
-  if (inList && !it.checked) h += `<div class="banner chk-b"><span>Noch nicht geprüft. Kontrolliere alle Angaben: Status, Kategorie, Staffeln und Folgenstand, Bewertungen, Daten, Personen, Ort und Notiz.</span>${review ? '' : '<button class="btn small pri" data-rok>Geprüft ✓</button>'}</div>`;
+  if (inList && it.checked === false) h += `<div class="banner chk-b"><span>Noch nicht geprüft. Kontrolliere alle Angaben: Status, Kategorie, Staffeln und Folgenstand, Bewertungen, Daten, Personen, Ort und Notiz.</span>${review ? '' : '<button class="btn small pri" data-rok>Geprüft ✓</button>'}</div>`;
 
   if (!inList) {
     h += ibar('add', null);
@@ -1552,8 +1552,9 @@ async function importBackup(file) {
     if (data.app !== 'degun' || !Array.isArray(data.items)) throw new Error('format');
     if (!confirm(`${data.items.length} Titel aus dem Backup vom ${fmtDate(String(data.exported).slice(0, 10))} laden? Die aktuellen Daten werden ersetzt.`)) return;
     await DB.clear('items'); items.clear();
-    for (const it of data.items) { items.set(it.id, it); await DB.put('items', it); }
-    S = { ...S, ...data.settings, apiKey: data.settings?.apiKey || S.apiKey };
+    const old = !data.settings?.fullCheck1; // Backup von vor der Komplett-Prüfung
+    for (const it of data.items) { if (old && it.checked !== true) it.checked = false; items.set(it.id, it); await DB.put('items', it); }
+    S = { ...S, ...data.settings, apiKey: data.settings?.apiKey || S.apiKey, fullCheck1: S.fullCheck1 || Date.now() };
     await saveSettings();
     renderView();
     toast(`${data.items.length} Titel wiederhergestellt`);
@@ -1670,6 +1671,11 @@ $('#addBtn').onclick = openSearch;
     if (st) { const { k, ...rest } = st; S = { ...S, ...rest }; }
     const im = meta.find(m => m.k === 'import');
     if (im) { const { k, ...rest } = im; importState = rest; }
+    /* Einmalige Komplett-Prüfung: nur jetzt alles auf ungeprüft setzen. Später eingelesene Backups gelten als geprüft. */
+    if (!S.fullCheck1) {
+      for (const it of items.values()) if (it.checked !== true) { it.checked = false; await DB.put('items', it); }
+      S.fullCheck1 = Date.now(); await saveSettings();
+    }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { toast('Speicher konnte nicht geöffnet werden'); }
   try { const vw = localStorage.getItem('degun-view'); if (vw) ui.seen.view = vw; } catch (e) {}
