@@ -122,6 +122,7 @@ function fromDetails(d, media) {
     providers: pickProviders(d['watch/providers']),
     providersAt: Date.now(),
     tvStatus: media === 'tv' ? (d.status || null) : null,
+    lastEp: d.last_episode_to_air ? { s: d.last_episode_to_air.season_number, e: d.last_episode_to_air.episode_number } : null,
     nextEp: d.next_episode_to_air ? { s: d.next_episode_to_air.season_number, date: d.next_episode_to_air.air_date } : null,
     collection: d.belongs_to_collection ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name } : null,
     animeGuess: (d.genres || []).some(g => g.id === 16)
@@ -275,7 +276,8 @@ function editForm(it, target, onDone) {
       const out = { ...d, status: target };
       if (target !== 'seen') { delete out.rating; delete out.date; if (it.rewatch === undefined) out.rewatch = false; }
       Object.assign(it, out);
-      it.pendingSeasons = (it.pendingSeasons || []).filter(p => !it.seasonsSeen.includes(p.n));
+      it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.kind === 'eps' || !it.seasonsSeen.includes(p.n));
+      for (const n of it.seasonsSeen) if ((it.epsSeen || {})[n] == null) markEps(it, n);
       closeSheet(el);
       onDone(it);
       return;
@@ -359,6 +361,25 @@ function seasonRanges(ns) {
   for (const n of [...ns].sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && n === l[1] + 1) l[1] = n; else out.push([n, n]); }
   return out.map(([a, b]) => a === b ? `S${a}` : `S${a}–${b}`).join(', ');
 }
+// Erschienene Folgen einer Staffel (bei laufender Staffel: bis zur letzten ausgestrahlten Folge)
+function airedEps(it, n) {
+  const se = (it.seasons || []).find(x => x.n === n);
+  if (!se) return 0;
+  const l = it.lastEp;
+  if (l) { if (n === l.s) return l.e; if (n > l.s) return 0; }
+  return se.eps || 0;
+}
+function markEps(it, n) { it.epsSeen = { ...(it.epsSeen || {}), [n]: airedEps(it, n) }; }
+function newEps(it) {
+  const out = [];
+  for (const n of it.seasonsSeen || []) {
+    const base = (it.epsSeen || {})[n];
+    if (base == null) continue;
+    const a = airedEps(it, n);
+    if (a > base) out.push({ n, count: a - base, total: a });
+  }
+  return out;
+}
 function progress(it) {
   if (it.media === 'movie') {
     const parts = it.collParts || [];
@@ -375,9 +396,16 @@ function progress(it) {
   const aired = it.seasons.filter(s => (s.date && s.date <= today()) || seen.includes(s.n)).map(s => s.n);
   if (!aired.length) return { label: 'Noch nicht erschienen', pct: 0, next: null, all: false };
   const next = aired.find(n => !seen.includes(n));
-  return { label: `${seen.length ? seasonRanges(seen) : '0'} von ${aired.length}`, pct: seen.length / aired.length * 100, next, all: !next };
+  const ne = newEps(it);
+  const frac = aired.reduce((a, n) => {
+    if (!seen.includes(n)) return a;
+    const tot = airedEps(it, n), base = (it.epsSeen || {})[n];
+    return a + (base == null || !tot ? 1 : Math.min(1, base / tot));
+  }, 0);
+  const plus = ne.reduce((a, x) => a + x.count, 0);
+  return { label: `${seen.length ? seasonRanges(seen) : '0'} von ${aired.length}${plus ? ` · +${plus} Folgen` : ''}`, pct: frac / aired.length * 100, next, newEps: ne, all: !next && !ne.length };
 }
-const pendingOpen = it => (it.pendingSeasons || []).filter(p => !(it.seasonsSeen || []).includes(p.n));
+const pendingOpen = it => (it.pendingSeasons || []).filter(p => p.kind === 'eps' ? newEps(it).some(x => x.n === p.n) : !(it.seasonsSeen || []).includes(p.n));
 
 function detailHtml(it, inList) {
   const meta = [it.year, typeLabel(it), ...(it.genres || []).slice(0, 3)].filter(Boolean).map(x => `<span class="badge">${esc(x)}</span>`).join('');
@@ -430,10 +458,11 @@ function detailHtml(it, inList) {
     if (it.media === 'tv' && it.seasons?.length) {
       const pend = pendingOpen(it);
       h += `<div class="block">${H('seasons', 'Staffeln')}
-        ${pr ? `<div class="progress-big"><b>${pr.all ? 'Alle Staffeln gesehen <span class="okc inl">✓</span>' : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
+        ${pr ? `<div class="progress-big"><b>${pr.all ? 'Alle Staffeln gesehen <span class="okc inl">✓</span>' : pr.newEps?.length && !pr.next ? `Neue Folgen in Staffel ${pr.newEps[0].n}` : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
           <span>${esc(pr.label)}${it.tvStatus ? ` · ${esc(TVSTATUS[it.tvStatus] || it.tvStatus)}` : ''}${it.nextEp?.date ? ` · Nächste Folge S${it.nextEp.s} am ${fmtDate(it.nextEp.date)}` : ''}</span>
           <div class="prog"><i style="width:${pr.pct}%"></i></div></div>` : ''}
-        ${pend.length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Vorgemerkt: ${pend.map(p => `S${p.n}${p.date && p.date > today() ? ' ab ' + fmtDate(p.date) : ''}`).join(', ')}</div>` : ''}
+        ${(pr?.newEps || []).map(x => `<div class="row2" style="margin:8px 0"><span class="badge or" style="flex:1;margin:0">S${x.n}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''}</span><button class="btn small blue" data-epsdone="${x.n}" style="flex:none">Gesehen</button></div>`).join('')}
+        ${pend.filter(p => p.kind !== 'eps').length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Vorgemerkt: ${pend.filter(p => p.kind !== 'eps').map(p => `S${p.n}${p.date && p.date > today() ? ' ab ' + fmtDate(p.date) : ''}`).join(', ')}</div>` : ''}
         ${it.status !== 'watchlist' ? `<div class="lbl">Gesehen (antippen)</div><div class="chips">
         ${it.seasons.map(s => `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
         ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>` : ''}</div>`;
@@ -485,9 +514,16 @@ function bindDetail(el, it, render) {
       const adding = !it.seasonsSeen.includes(n);
       const wasPending = (it.pendingSeasons || []).some(p => p.n === n);
       it.seasonsSeen = adding ? [...it.seasonsSeen, n].sort((a, c) => a - c) : it.seasonsSeen.filter(x => x !== n);
-      if (adding) { it.seasonsNone = false; it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.n !== n); }
+      if (adding) { it.seasonsNone = false; it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.n !== n); markEps(it, n); }
+      else if (it.epsSeen) { const e2 = { ...it.epsSeen }; delete e2[n]; it.epsSeen = e2; }
       haptic(); await save(it); render();
       if (adding && wasPending && it.status === 'seen') seasonDonePrompt(it, n);
+    } else if (b.dataset.epsdone) {
+      const n = +b.dataset.epsdone;
+      markEps(it, n);
+      it.pendingSeasons = (it.pendingSeasons || []).filter(p => !(p.kind === 'eps' && p.n === n));
+      haptic(); await save(it); render();
+      if (it.status === 'seen') seasonDonePrompt(it, n);
     } else if ('snone' in b.dataset) {
       it.seasonsNone = !it.seasonsNone; if (it.seasonsNone) it.seasonsSeen = [];
       await save(it); render();
@@ -639,6 +675,7 @@ function renderWatch() {
     return p.slice(0, 3).map(x => `<span class="badge ${isActive(x) ? 'ok' : ''}">${esc(x)}</span>`).join('') + i.tags.map(t => `<span class="badge or">${esc(t)}</span>`).join('');
   };
   const pendExtra = i => pendingOpen(i).map(p => {
+    if (p.kind === 'eps') { const ne = newEps(i).find(x => x.n === p.n); return `<span class="badge ok">S${p.n} · ${ne ? ne.count : p.count} neue Folgen</span>`; }
     const soon = !p.date || p.date > today();
     return `<span class="badge ${soon ? 'or' : 'ok'}">S${p.n} · ${p.date ? (soon ? 'Ab ' + fmtDate(p.date) : 'Jetzt verfügbar') : 'Datum offen'}</span>`;
   }).join('');
@@ -683,6 +720,16 @@ async function checkNews(manual) {
     Object.assign(it, fresh);
     await DB.put('items', it);
     if (it.media === 'tv') {
+      let base = false;
+      for (const n of it.seasonsSeen || []) if ((it.epsSeen || {})[n] == null && (it.seasons || []).some(x => x.n === n)) { markEps(it, n); base = true; }
+      if (base) await DB.put('items', it);
+      for (const x of newEps(it)) {
+        if ((it.pendingSeasons || []).some(p => p.kind === 'eps' && p.n === x.n)) continue;
+        const key = `e:${it.tmdbId}:${x.n}:${x.total}`;
+        if (known.has(key)) continue;
+        known.add(key);
+        found.push({ key, type: 'episodes', itemId: it.id, n: x.n, count: x.count, date: it.lastEp?.s === x.n ? null : null, title: it.title, poster: it.poster, backlog: false, paused: null, released: true });
+      }
       for (const s of it.seasons || []) {
         if (it.seasonsSeen.includes(s.n) || pendingOpen(it).some(p => p.n === s.n)) continue;
         const released = !!s.date && s.date <= today();
@@ -719,9 +766,9 @@ async function checkNews(manual) {
   if (manual) toast(found.length ? `${found.length} Neuigkeit${found.length > 1 ? 'en' : ''} gefunden` : 'Nichts Neues gefunden');
 }
 function newsCard(x) {
-  const soon = !x.date || x.date > today();
-  const when = x.date ? (soon ? `Angekündigt: ${fmtDate(x.date)}` : (x.backlog ? `Erschienen ${x.date.slice(0, 4)}` : `Jetzt verfügbar seit ${fmtDate(x.date)}`)) : 'Angekündigt, Datum offen';
-  const head = x.type === 'season' ? `${esc(x.title)}: Staffel ${x.n}` : esc(x.title);
+  const soon = !x.released && (!x.date || x.date > today());
+  const when = x.released ? 'Jetzt verfügbar' : x.date ? (soon ? `Angekündigt: ${fmtDate(x.date)}` : (x.backlog ? `Erschienen ${x.date.slice(0, 4)}` : `Jetzt verfügbar seit ${fmtDate(x.date)}`)) : 'Angekündigt, Datum offen';
+  const head = x.type === 'season' ? `${esc(x.title)}: Staffel ${x.n}` : x.type === 'episodes' ? `${esc(x.title)}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''} in Staffel ${x.n}` : esc(x.title);
   const from = x.type === 'movie' && items.get(x.fromId) ? `Fortsetzung zu «${esc(items.get(x.fromId).title)}»` : '';
   return `<div class="ncard">${poster(x.poster, 'w154')}<div class="t"><b>${head}</b>
     <span class="badge ${soon ? 'or' : 'ok'}">${esc(when)}</span>
@@ -752,16 +799,19 @@ function openNews() {
     if ('rejall' in b.dataset) {
       const back = N.list.filter(x => x.backlog);
       if (!confirm(`${back.length} Einträge ablehnen?`)) return;
-      N.dismissed.push(...back.map(x => ({ key: x.key, label: x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.title })));
+      N.dismissed.push(...back.map(x => ({ key: x.key, label: x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title })));
       N.list = N.list.filter(x => !x.backlog);
     } else if (b.dataset.rej) {
       const x = N.list.find(y => y.key === b.dataset.rej); if (!x) return;
-      N.dismissed.push({ key: x.key, label: x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.title });
+      N.dismissed.push({ key: x.key, label: x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title });
       N.list = N.list.filter(y => y !== x);
     } else if (b.dataset.acc) {
       const x = N.list.find(y => y.key === b.dataset.acc); if (!x) return;
       b.disabled = true;
-      if (x.type === 'season') {
+      if (x.type === 'episodes') {
+        const it = items.get(x.itemId);
+        if (it) { it.pendingSeasons = [...(it.pendingSeasons || []).filter(p => !(p.kind === 'eps' && p.n === x.n)), { n: x.n, kind: 'eps', count: x.count }]; await save(it); }
+      } else if (x.type === 'season') {
         const it = items.get(x.itemId);
         if (it) { it.pendingSeasons = [...(it.pendingSeasons || []).filter(p => p.n !== x.n), { n: x.n, date: x.date }]; await save(it); }
       } else {
@@ -1021,6 +1071,7 @@ function openImportRun() {
     if (e.allSeasons) it.seasonsSeen = nums;
     else if (e.exceptLast) it.seasonsSeen = nums.slice(0, -1);
     else if (e.seasons.length) it.seasonsSeen = [...new Set(e.seasons)].sort((a, b) => a - b);
+    for (const n of it.seasonsSeen || []) markEps(it, n);
     if (e.rewatch) it.rewatch = true;
     if (e.filmOf) {
       const ser = [...items.values()].find(s => s.media === 'tv' && (norm(s.title).startsWith(norm(e.filmOf)) || norm(e.filmOf).startsWith(norm(s.title))));
