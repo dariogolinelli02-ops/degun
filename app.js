@@ -50,7 +50,8 @@ let S = { news: { list: [], since: null, last: 0, dismissed: [], accepted: [] },
 const ui = {
   tab: 'seen',
   seen: { cat: 'all', type: 'all', q: '', sort: 'date', genre: '', person: '', min: 0.5, max: 10, inc: false },
-  watch: { cat: 'all', tag: '', person: '', avail: false }
+  watch: { cat: 'all', tag: '', person: '', avail: false },
+  current: { cat: 'all', person: '' }
 };
 
 const saveSettings = () => DB.put('meta', { k: 'settings', ...S });
@@ -721,12 +722,9 @@ function renderWatch() {
     + `<div class="chips" style="margin:8px 0">${allTags().map(t => `<button class="chip ${f.tag === t ? 'on' : ''}" data-wtag="${esc(t)}">${esc(t)}</button>`).join('')}
       <button class="chip ${f.avail ? 'on' : ''}" data-avail style="${f.avail ? '' : 'border-color:rgba(51,209,122,.5)'}">Jetzt verfügbar</button></div>
       <div class="ctrl"><select id="wp"><option value="">Alle Personen</option>${persons.map(p => `<option ${f.person === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>`;
-  const body = sec('Am Schauen', all.filter(i => i.status === 'watching'))
-    + sec('Unterbrochen', all.filter(i => i.status === 'paused'))
-    + sec('Neue Staffeln', all.filter(i => i.media === 'tv' && pendingOpen(i).length), pendExtra)
-    + sec('Rewatch', all.filter(i => i.status === 'seen' && i.rewatch))
+  const body = sec('Rewatch', all.filter(i => i.status === 'seen' && i.rewatch && !pendingOpen(i).length))
     + sec('Filme', all.filter(i => i.status === 'watchlist' && i.media === 'movie'))
-    + sec('Serien', all.filter(i => i.status === 'watchlist' && i.media === 'tv'));
+    + sec('Serien', all.filter(i => i.media === 'tv' && (i.status === 'watchlist' || (!ACTIVE(i.status) && pendingOpen(i).length))), i => pendExtra(i) + extra(i));
   return h + (body || `<div class="empty">Deine Watchlist ist leer.<br>Tippe auf + und merk dir einen Titel.</div>`);
 }
 
@@ -916,6 +914,17 @@ function statData(year) {
   const seen = all.filter(i => i.status === 'seen' && (year === 'all' || (i.date || '').startsWith(year)));
   const watching = year === 'all' ? all.filter(i => ACTIVE(i.status)) : [];
   return { all, seen, watching };
+}
+function renderCurrent() {
+  const f = ui.current;
+  const all = [...items.values()].filter(i => ACTIVE(i.status) && (f.cat === 'all' || i.cat === f.cat) && (!f.person || i.persons.includes(f.person))).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const persons = [...new Set(['Allein', ...S.persons, ...[...items.values()].flatMap(i => i.persons)])];
+  const ex = i => (i.media === 'tv' ? pendingOpen(i).map(p => `<span class="badge ok">S${p.n}${p.kind === 'eps' ? ' · neue Folgen' : ''}</span>`).join('') : '') + i.tags.map(t => `<span class="badge or">${esc(t)}</span>`).join('');
+  const sec = (title, arr) => arr.length ? `<h2 class="sec">${title} <small>${arr.length}</small></h2><div class="list">${arr.map(i => rowHtml(i, ex(i))).join('')}</div>` : '';
+  const body = sec('Am Schauen', all.filter(i => i.status === 'watching')) + sec('Unterbrochen', all.filter(i => i.status === 'paused'));
+  return segHtml('xcat', f.cat, [['all', 'Alle'], ['anime', 'Anime'], ['normal', 'Normal']])
+    + `<div class="ctrl"><select id="xp"><option value="">Alle Personen</option>${persons.map(p => `<option ${f.person === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>`
+    + (body || `<div class="empty">Gerade schaust du nichts.<br>Setze einen Titel auf «Am Schauen», dann erscheint er hier.</div>`);
 }
 function renderStats() {
   const years = [...new Set([...items.values()].filter(i => i.status === 'seen' && i.date).map(i => i.date.slice(0, 4)))].sort().reverse();
@@ -1169,11 +1178,11 @@ function renderSettings() {
     <div class="block"><h4>Über</h4><div class="fine">ĐɆ₲Ʉ₦ Version 1. This product uses the TMDB API but is not endorsed or certified by TMDB. Daten und Bilder: The Movie Database (themoviedb.org).</div></div>`;
 }
 
-const titles = { seen: 'Gesehen', watch: 'Watchlist', stats: 'Statistik', settings: 'Einstellungen' };
+const titles = { seen: 'Gesehen', current: 'Currently watching', watch: 'Watchlist', stats: 'Statistik', settings: 'Einstellungen' };
 function renderView() {
   const v = $('#view');
   const y = window.scrollY;
-  v.innerHTML = { seen: renderSeen, watch: renderWatch, stats: renderStats, settings: renderSettings }[ui.tab]();
+  v.innerHTML = { seen: renderSeen, current: renderCurrent, watch: renderWatch, stats: renderStats, settings: renderSettings }[ui.tab]();
   $('#viewTitle').textContent = titles[ui.tab];
   const ss = $('#ss'); if (ss) ss.value = ui.seen.sort;
   window.scrollTo(0, y);
@@ -1289,7 +1298,7 @@ $('#view').addEventListener('click', async e => {
   if (!b) return;
   const d = b.dataset;
   if (d.seg) {
-    const map = { cat: ['seen', 'cat'], type: ['seen', 'type'], wcat: ['watch', 'cat'] }[d.seg];
+    const map = { cat: ['seen', 'cat'], type: ['seen', 'type'], wcat: ['watch', 'cat'], xcat: ['current', 'cat'] }[d.seg];
     ui[map[0]][map[1]] = d.v; renderView();
   } else if ('filter' in d) openFilter();
   else if (d.wtag !== undefined) { ui.watch.tag = ui.watch.tag === d.wtag ? '' : d.wtag; renderView(); }
@@ -1346,6 +1355,7 @@ $('#view').addEventListener('input', e => {
 $('#view').addEventListener('change', e => {
   if (e.target.id === 'ss') { ui.seen.sort = e.target.value; renderView(); }
   else if (e.target.id === 'wp') { ui.watch.person = e.target.value; renderView(); }
+  else if (e.target.id === 'xp') { ui.current.person = e.target.value; renderView(); }
   else if (e.target.id === 'sy') { statYear = e.target.value; renderView(); }
   else if (e.target.id === 'imf' && e.target.files[0]) importBackup(e.target.files[0]);
 });

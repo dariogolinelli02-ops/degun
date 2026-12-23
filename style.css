@@ -29,7 +29,7 @@ button{cursor:pointer}
 main{padding:6px 14px 0;max-width:760px;margin:0 auto}
 
 /* Tab-Leiste */
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(4,1fr);
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(5,1fr);
   padding:6px 6px calc(var(--sb) + 6px);background:rgba(8,10,18,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line)}
 .tabs button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;color:var(--mute);font-size:11px;font-weight:600}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
@@ -219,3 +219,6 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .epsrow{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:#d5daea}
 .epsrow input{width:76px;flex:none;text-align:center;padding:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;font-size:16px}
 .epsrow span:last-child{color:var(--mute)}
+
+.tabs span{text-align:center;line-height:1.15;font-size:10.5px}
+.top h1{white-space:nowrap;font-size:clamp(20px,6.4vw,30px)}
