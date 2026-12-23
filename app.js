@@ -460,6 +460,8 @@ async function hydrate(it, fresh) {
 function markEps(it, n) { it.epsSeen = { ...(it.epsSeen || {}), [n]: airedEps(it, n) }; }
 // In der Glocke abgelehnte Staffeln, Folgen und Filme zählen nicht zum Fortschritt
 const rejected = () => new Set(((S.news || {}).dismissed || []).map(x => x.key));
+// Abgelehnte, nicht gesehene Staffeln einer Serie
+const rejSeasons = it => { const rj = rejected(); return it.media === 'tv' ? (it.seasons || []).map(s => s.n).filter(n => !(it.seasonsSeen || []).includes(n) && rj.has(`s:${it.tmdbId}:${n}`)) : []; };
 function newEps(it) {
   const out = [], rj = rejected();
   for (const n of it.seasonsSeen || []) {
@@ -550,13 +552,14 @@ function detailHtml(it, inList) {
     if (it.media === 'tv' && it.seasons?.length) {
       const pend = pendingOpen(it);
       h += `<div class="block">${H('seasons', 'Staffeln')}
-        ${pr ? `<div class="progress-big"><b>${pr.all ? 'Alle Staffeln gesehen <span class="okc inl">✓</span>' : pr.newEps?.length && !pr.next ? `Weiter bei Staffel ${pr.newEps[0].n}, Folge ${pr.newEps[0].total - pr.newEps[0].count + 1}` : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
+        ${pr ? `<div class="progress-big"><b>${pr.all ? `${rejSeasons(it).length ? 'Für dich abgeschlossen' : 'Alle Staffeln gesehen'} <span class="okc inl">✓</span>` : pr.newEps?.length && !pr.next ? `Weiter bei Staffel ${pr.newEps[0].n}, Folge ${pr.newEps[0].total - pr.newEps[0].count + 1}` : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
           <span>${esc(pr.label)}${it.tvStatus ? ` · ${esc(TVSTATUS[it.tvStatus] || it.tvStatus)}` : ''}${it.nextEp?.date ? ` · Nächste Folge S${it.nextEp.s} am ${fmtDate(it.nextEp.date)}` : ''}</span>
           <div class="prog"><i style="width:${pr.pct}%"></i></div></div>` : ''}
         ${(pr?.newEps || []).map(x => `<div class="row2" style="margin:8px 0"><span class="badge or" style="flex:1;margin:0">S${x.n}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''}</span><button class="btn small blue" data-epsdone="${x.n}" style="flex:none">Gesehen</button></div>`).join('')}
+        ${(() => { const r = rejSeasons(it); return r.length ? `<div class="rejbox"><div><b>${esc(seasonRanges(r))} abgelehnt</b><span>Du schaust hier nicht weiter. Diese Staffeln zählen nicht zum Fortschritt.</span></div><button class="btn small" data-unreject>Doch weiterschauen</button></div>` : ''; })()}
         ${pend.filter(p => p.kind !== 'eps').length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Vorgemerkt: ${pend.filter(p => p.kind !== 'eps').map(p => `S${p.n}${p.date && p.date > today() ? ' ab ' + fmtDate(p.date) : ''}`).join(', ')}</div>` : ''}
         ${it.status !== 'watchlist' ? `<div class="lbl">Gesehen (antippen)</div><div class="chips">
-        ${it.seasons.map(s => `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
+        ${(() => { const r = rejSeasons(it); return it.seasons.map(s => `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''} ${r.includes(s.n) ? 'rejc' : ''}" data-season="${s.n}">S${s.n}</button>`).join(''); })()}
         ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>
         ${miss.includes('eps') ? `<div class="lbl miss">Folgenstand prüfen · fehlt</div><div class="fine">TMDB fasst bei manchen Animes mehrere Staffeln zusammen. Stimmt die Folgenzahl unten? Sonst korrigieren.</div>` : ''}
         ${it.seasons.filter(s => it.seasonsSeen.includes(s.n) && airedEps(it, s.n) > 0).map(s => {
@@ -616,6 +619,14 @@ function bindDetail(el, it, render) {
       else if (it.epsSeen) { const e2 = { ...it.epsSeen }; delete e2[n]; it.epsSeen = e2; }
       haptic(); await save(it); render();
       if (adding && wasPending && it.status === 'seen') seasonDonePrompt(it, n);
+    } else if ('unreject' in b.dataset) {
+      const N = NEWS(), r = rejSeasons(it);
+      const keys = r.map(n => `s:${it.tmdbId}:${n}`);
+      N.dismissed = N.dismissed.filter(x => !keys.includes(x.key));
+      for (const k of keys) if (!N.accepted.includes(k)) N.accepted.push(k);
+      it.pendingSeasons = [...(it.pendingSeasons || []).filter(p => p.kind === 'eps' || !r.includes(p.n)), ...r.map(n => ({ n, date: (it.seasons.find(x => x.n === n) || {}).date || null }))];
+      await saveSettings(); await save(it); render();
+      toast(`${seasonRanges(r)} auf der Watchlist vorgemerkt`);
     } else if ('epsok' in b.dataset) {
       for (const n of it.seasonsSeen) if ((it.epsSeen || {})[n] == null) markEps(it, n);
       it.epsConfirmed = true; haptic(); await save(it); render();
@@ -730,6 +741,7 @@ function rowHtml(it, extra = '') {
     <div class="t"><b>${esc(it.title)}${inc ? '<i class="dot" title="Unvollständig"></i>' : ''}</b><span>${esc(sub)}</span>
     ${parent ? `<span class="badge or" data-open="${esc(parent.id)}">${esc(parent.title)}</span>` : ''}
     ${pr && pr.label ? `<span class="badge">${esc(pr.label)}</span>` : ''}
+    ${(() => { const r = rejSeasons(it); return r.length ? `<span class="badge rej">${esc(seasonRanges(r))} abgelehnt</span>` : ''; })()}
     ${it.rewatch ? '<span class="badge">Rewatch</span>' : ''}${extra}
     </div>
     ${it.status === 'seen' && it.rating != null ? `<div class="score">★ ${fmtRating(it.rating)}</div>` : ''}
@@ -772,7 +784,8 @@ function seenListHtml() {
 function renderSeen() {
   const f = ui.seen;
   const nf = (f.genre ? 1 : 0) + (f.person ? 1 : 0) + (f.min > 0.5 || f.max < 10 ? 1 : 0);
-  return backupBanner() + segHtml('cat', f.cat, [['all', 'Alle'], ['anime', 'Anime'], ['normal', 'Normal']])
+  const N = NEWS(), lastU = N.last ? new Date(N.last).toLocaleString('de-CH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+  return backupBanner() + `<div class="refresh"><span>Zuletzt aktualisiert: ${esc(lastU)}</span><button class="btn small" data-refresh>${checking ? 'Aktualisiere…' : '↻ Aktualisieren'}</button></div>` + segHtml('cat', f.cat, [['all', 'Alle'], ['anime', 'Anime'], ['normal', 'Normal']])
     + segHtml('type', f.type, [['all', 'Alle'], ['movie', 'Filme'], ['tv', 'Serien']], 'blue')
     + `<div class="ctrl"><input type="search" id="sq" placeholder="In Gesehen suchen" value="${esc(f.q)}">
        <select id="ss"><option value="date">Neueste zuerst</option><option value="rating">Beste Bewertung</option><option value="title">Titel A–Z</option><option value="year">Erscheinungsjahr</option></select>
@@ -913,7 +926,7 @@ function openNews() {
     const fresh = N.list.filter(x => !x.backlog), back = N.list.filter(x => x.backlog);
     const last = N.last ? new Date(N.last).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie';
     $('.pane', el).innerHTML = `${bar('Neuigkeiten')}<div class="body">
-      <div class="row2"><span class="fine">Zuletzt geprüft: ${esc(last)}</span><button class="btn small" data-check style="flex:none">${checking ? 'Prüfe…' : 'Jetzt prüfen'}</button></div>
+      <div class="row2"><span class="fine">Zuletzt aktualisiert: ${esc(last)}</span><button class="btn small" data-check style="flex:none">${checking ? 'Aktualisiere…' : '↻ Aktualisieren'}</button></div>
       ${fresh.length ? `<h2 class="sec">Neu <small>${fresh.length}</small></h2>${fresh.map(newsCard).join('')}` : ''}
       ${back.length ? `<h2 class="sec">Schon erschienen, noch nicht gesehen <small>${back.length}</small></h2>
         <button class="btn small" data-rejall style="margin-bottom:8px">Alle in diesem Block ablehnen</button>${back.map(newsCard).join('')}` : ''}
@@ -925,7 +938,7 @@ function openNews() {
     const b = e.target.closest('button');
     if (!b) return;
     const N = NEWS();
-    if ('check' in b.dataset) { b.textContent = 'Prüfe…'; await checkNews(true); render(); return; }
+    if ('check' in b.dataset) { b.textContent = 'Aktualisiere…'; await checkNews(true); render(); return; }
     if ('rejall' in b.dataset) {
       const back = N.list.filter(x => x.backlog);
       if (!confirm(`${back.length} Einträge ablehnen?`)) return;
@@ -1408,8 +1421,9 @@ $('#view').addEventListener('click', async e => {
     S.tags = S.tags.filter(x => x !== d.deltag); await saveSettings();
     for (const it of items.values()) if (it.tags.includes(d.deltag)) { it.tags = it.tags.filter(x => x !== d.deltag); await DB.put('items', it); }
     renderView();
-  } else if ('inc' in d) { ui.seen.inc = !ui.seen.inc; renderView(); }
-  else if (d.undismiss) { const N = NEWS(); N.dismissed = N.dismissed.filter(x => x.key !== d.undismiss); N.last = 0; await saveSettings(); renderView(); toast('Erscheint beim nächsten Prüfen wieder'); }
+  } else if ('refresh' in d) { if (checking) return; b.textContent = 'Aktualisiere…'; await checkNews(true); }
+  else if ('inc' in d) { ui.seen.inc = !ui.seen.inc; renderView(); }
+  else if (d.undismiss) { const N = NEWS(); N.dismissed = N.dismissed.filter(x => x.key !== d.undismiss); N.last = 0; await saveSettings(); renderView(); toast('Erscheint beim nächsten Aktualisieren wieder'); }
   else if ('wrapped' in d) openWrapped();
   else if ('istart' in d) openImportStart();
   else if ('iresume' in d) openImportRun();

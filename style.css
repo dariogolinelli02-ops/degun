@@ -222,3 +222,10 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 
 .tabs span{text-align:center;line-height:1.15;font-size:10.5px}
 .top h1{white-space:nowrap;font-size:clamp(20px,6.4vw,30px)}
+.badge.rej{background:rgba(255,77,94,.16);color:#ff9aa5}
+.chip.rejc{text-decoration:line-through;opacity:.55;border-style:dashed}
+.rejbox{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:10px 0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,77,94,.45);background:rgba(255,77,94,.1)}
+.rejbox b{display:block;color:#ff9aa5;font-size:15px}
+.rejbox span{font-size:12.5px;color:var(--mute)}
+.rejbox .btn{flex:none}
+.refresh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 6px;font-size:13px;color:var(--mute)}
