@@ -2136,7 +2136,7 @@ function openWelcome() {
     let h = '';
     if (step === 0) h = `<img class="onblogo" src="icons/logo.png" alt=""><h2>Willkommen!</h2>
       <p>Hier sammelst du alles, was du schaust: Filme, Serien und Animes, mit Bewertung, Watchlist und Jahresrückblick.</p>
-      <div class="onbmsg">«Viel Spass damit. Und wehe, du bewertest Frieren unter 9.»<b>Dario</b></div>
+      <div class="onbmsg">«Viel Spass dermit. Und wehe, du gisch Oshi no Ko meh als 5 Stärn.»<b>Dario</b></div>
       <label class="lbl">Wie heisst du?</label><input id="onn" placeholder="Dein Vorname" value="${esc(S.name || '')}" autocomplete="given-name">`;
     else if (step === 1) h = `<h2>Deine Abos</h2><p>Welche Streamingdienste hast du? Titel, die dort laufen, werden grün markiert.</p>
       <div class="chips">${S.services.map(x => `<button class="chip ${S.active.includes(x) ? 'on' : ''}" data-oab="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
