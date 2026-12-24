@@ -990,7 +990,7 @@ function segHtml(key, val, opts, cls = '') {
 function backupBanner() {
   if (items.size < 5) return '';
   const days = S.lastBackup ? (Date.now() - S.lastBackup) / 864e5 : Infinity;
-  if (days < 30) return '';
+  if (days < 7) return '';
   return `<div class="banner"><span>${S.lastBackup ? `Letztes Backup vor ${Math.floor(days)} Tagen.` : 'Noch kein Backup gemacht.'}</span><button class="btn small pri" data-backup>Jetzt sichern</button></div>`;
 }
 
