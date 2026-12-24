@@ -1127,8 +1127,8 @@ async function checkNews(manual) {
       }
       for (const s of it.seasons || []) {
         if (it.seasonsSeen.includes(s.n) || pendingOpen(it).some(p => p.n === s.n)) continue;
-        const released = !!s.date && s.date <= today();
-        const backlog = released && s.date < N.since;
+        const released = outSeason(s);
+        const backlog = released && (!s.date || s.date < N.since);
         if (backlog && ACTIVE(it.status)) continue;
         const key = `s:${it.tmdbId}:${s.n}`;
         if (known.has(key)) continue;
@@ -1183,9 +1183,15 @@ async function acceptMovieNews(x) {
   await save(it);
   const N = NEWS(); N.accepted.push(x.key); N.list = N.list.filter(y => y !== x);
 }
+// Staffeln ohne TMDB-Datum, die längst gelaufen sind, nicht als «angekündigt» führen
+function fixSeasonNews(x) {
+  if (x.type !== 'season' || x.released) return;
+  const si = items.get(x.itemId), ss = si && (si.seasons || []).find(y => y.n === x.n);
+  if (ss && outSeason(ss)) { x.released = true; x.backlog = !ss.date || ss.date < (NEWS().since || today()); }
+}
 function newsCard(x) {
   const soon = !x.released && (!x.date || x.date > today());
-  const when = x.released ? 'Jetzt verfügbar' : x.date ? (soon ? `Angekündigt: ${fmtDate(x.date)}` : (x.backlog ? `Erschienen ${x.date.slice(0, 4)}` : `Jetzt verfügbar seit ${fmtDate(x.date)}`)) : 'Angekündigt, Datum offen';
+  const when = x.released ? (x.backlog && !x.date ? 'Schon erschienen' : 'Jetzt verfügbar') : x.date ? (soon ? `Angekündigt: ${fmtDate(x.date)}` : (x.backlog ? `Erschienen ${x.date.slice(0, 4)}` : `Jetzt verfügbar seit ${fmtDate(x.date)}`)) : 'Angekündigt, Datum offen';
   const head = x.type === 'season' ? `${esc(x.title)}: Staffel ${x.n}` : x.type === 'episodes' ? `${esc(x.title)}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''} in Staffel ${x.n}` : esc(x.title);
   const fs = x.type === 'movie' && items.get(x.fromId);
   const from = fs ? (fs.media === 'tv' ? `Film zur Serie «${esc(fs.title)}»` : `Fortsetzung zu «${esc(fs.title)}»`) : '';
@@ -1199,6 +1205,7 @@ function openNews() {
   const el = openSheet('');
   const render = () => {
     const N = NEWS();
+    N.list.forEach(fixSeasonNews);
     const fresh = N.list.filter(x => !x.backlog), back = N.list.filter(x => x.backlog);
     const last = N.last ? new Date(N.last).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie';
     $('.pane', el).innerHTML = `${bar('Neuigkeiten')}<div class="body">
