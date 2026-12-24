@@ -74,6 +74,13 @@ function dateBind(inp, set, redraw, soft) {
   inp.addEventListener('blur', flush);
 }
 
+/* ========= Datum vor dem Erscheinen =========
+   Nur ein Hinweis, speichern geht immer. Ein Tag Abweichung ist erlaubt (Zeitzonen). */
+const isEarly = (date, rel) => !!(date && rel) && (new Date(rel) - new Date(date)) / 864e5 > 1;
+const seasonRel = (it, n) => (it.seasons || []).find(s => s.n === n)?.date || null;
+const earlyHint = (date, rel, attr) => isEarly(date, rel) ? `<div class="early"><span>⚠︎ Das Datum liegt vor dem Erscheinen (laut TMDB ${fmtDate(rel)}). Stimmt es?</span>${rel <= today() ? `<button class="chip" ${attr}>${fmtDate(rel)} übernehmen</button>` : ''}</div>` : '';
+const earlyToast = (date, rel) => { if (isEarly(date, rel)) toast(`Hinweis: Das Datum liegt vor dem Erscheinen (${fmtDate(rel)})`, null, null, 5000); };
+
 /* ========= Haptik (iOS: Switch-Trick, sonst vibrate) ========= */
 function haptic() {
   try { if (navigator.vibrate && navigator.vibrate(8)) return; } catch (e) {}
@@ -302,7 +309,7 @@ function editForm(it, target, onDone) {
     let h = `${bar(it.title)}<div class="body">
       ${L('cat', 'Kategorie')}<div class="seg"><button data-fcat="anime" class="${d.cat === 'anime' ? 'on' : ''}">Anime</button><button data-fcat="normal" class="${d.cat === 'normal' ? 'on' : ''}">Normal</button></div>`;
     if (target === 'seen' && it.media !== 'tv') h += `${L('rating', 'Bewertung')}<div id="frt">${ratingHtml(d.rating)}</div>
-      ${L('date', 'Gesehen am')}<div class="row2"><input type="date" id="fdt" value="${esc(d.date || '')}"><button class="chip ${d.date === null ? 'on' : ''}" data-funk style="flex:none">Unbekannt</button></div>`;
+      ${L('date', 'Gesehen am')}<div class="row2"><input type="date" id="fdt" value="${esc(d.date || '')}"><button class="chip ${d.date === null ? 'on' : ''}" data-funk style="flex:none">Unbekannt</button></div>${earlyHint(d.date, it.release, 'data-fearly="0"')}`;
     if (it.media === 'tv') {
       h += L('seasons', 'Gesehene Staffeln');
       h += (it.seasons || []).length
@@ -315,6 +322,7 @@ function editForm(it, target, onDone) {
         : '<div class="fine">Staffeln werden geladen…</div>';
       if (rsn.length) h += `${L('sdate', 'Bewertung und Datum pro Staffel')}${rsn.map(n => `<div class="sform"><b>Staffel ${n}</b><div data-fsr="${n}">${ratingHtml(d.sRatings[n])}</div>
         <div class="row2"><input type="date" data-fsd="${n}" value="${esc(d.sDates[n] || '')}"><button class="chip ${d.sDates[n] === null ? 'on' : ''}" data-fsu="${n}" style="flex:none">Unbekannt</button></div>
+        ${earlyHint(d.sDates[n], seasonRel(it, n), `data-fearly="${n}"`)}
         ${it.prevDate ? `<button class="chip prevd" data-fprev="${n}">Früher eingetragen: ${fmtDate(it.prevDate)} · übernehmen</button>` : ''}
         ${d.sDates[n] === undefined ? '<div class="fine" style="color:#ff8f9a;margin-top:4px">Datum wählen oder «Unbekannt»</div>' : ''}</div>`).join('')}`;
     }
@@ -345,12 +353,18 @@ function editForm(it, target, onDone) {
     else if (x.ft) d.tags = d.tags.includes(x.ft) ? d.tags.filter(v => v !== x.ft) : [...d.tags, x.ft];
     else if (x.frw) d.rewatch = x.frw === '1';
     else if (x.fsu) { const n = +x.fsu; d.sDates[n] = d.sDates[n] === null ? undefined : null; }
+    else if (x.fearly) { const n = +x.fearly; if (n) d.sDates[n] = seasonRel(it, n); else d.date = it.release; haptic(); }
     else if (x.fprev) { d.sDates[+x.fprev] = it.prevDate; }
     else if ('newperson' in x) { const p = (prompt('Name der Person') || '').trim(); if (!p || p === 'Allein') return; if (!S.persons.includes(p)) { S.persons.push(p); await saveSettings(); } d.persons = togglePerson(d.persons.filter(v => v !== p), p); }
     else if ('newtag' in x) { const t = (prompt('Name des neuen Tags') || '').trim(); if (!t) return; if (!allTags().includes(t)) { S.tags.push(t); await saveSettings(); } if (!d.tags.includes(t)) d.tags.push(t); }
     else if (b.id === 'fsave') {
       if (missing({ ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...d.eps } }, target).length) return;
       const { eps, ...rest } = d;
+      // Datum gewählt und sofort gespeichert: Hinweis war noch nicht zu sehen
+      if (!$('.early', pane)) {
+        if (it.media === 'tv') { const n = rateSeasons({ ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...eps } }).find(k => isEarly(d.sDates[k], seasonRel(it, k))); if (n) earlyToast(d.sDates[n], seasonRel(it, n)); }
+        else if (target === 'seen') earlyToast(d.date, it.release);
+      }
       const out = { ...rest, status: target, epsSeen: { ...(it.epsSeen || {}), ...eps } };
       if (target !== 'seen' || it.media === 'tv') { delete out.rating; delete out.date; }
       if (target !== 'seen' && it.rewatch === undefined) out.rewatch = false;
@@ -392,13 +406,16 @@ function seasonSheet(it, n, { todayDate = false } = {}) {
       <div class="lbl">Bewertung Staffel ${n}</div><div id="ssr">${ratingHtml(val)}</div>
       <div class="lbl ${date === undefined ? 'miss' : ''}">Geschaut am${date === undefined ? ' · fehlt' : ''}</div>
       <div class="row2"><input type="date" id="ssd" value="${esc(date || '')}"><button class="chip ${date === null ? 'on' : ''}" id="ssu" style="flex:none">Unbekannt</button></div>
+      ${earlyHint(date, seasonRel(it, n), 'id="sse"')}
       ${it.prevDate ? `<button class="chip prevd" id="ssp">Früher eingetragen: ${fmtDate(it.prevDate)} · übernehmen</button>` : ''}
       <button class="btn pri" id="sss" style="width:100%;margin-top:14px" ${date === undefined ? 'disabled' : ''}>Speichern</button></div>`;
     bindRating($('#ssr', el), v => { val = v; });
     dateBind($('#ssd', el), v => { date = v; }, draw, () => { $('#sss', el).disabled = date === undefined; });
     $('#ssu', el).onclick = () => { date = date === null ? undefined : null; draw(); };
+    const se = $('#sse', el); if (se) se.onclick = () => { date = seasonRel(it, n); haptic(); draw(); };
     const sp = $('#ssp', el); if (sp) sp.onclick = () => { date = it.prevDate; draw(); };
     $('#sss', el).onclick = async e => {
+      if (!$('.early', el)) earlyToast(date, seasonRel(it, n));
       it.sRatings = { ...(it.sRatings || {}), [n]: val };
       it.sDates = { ...(it.sDates || {}), [n]: date };
       syncAgg(it);
@@ -720,6 +737,7 @@ function detailHtml(it, inList) {
       h += `<div class="block">${H('rating', 'Deine Bewertung')}<div id="rt">${ratingHtml(it.rating ?? 7)}</div>
         ${L('date', 'Gesehen am')}
         <input type="date" id="dd" value="${esc(it.date || '')}" ${it.date ? '' : 'disabled'}>
+        <div id="ddh">${earlyHint(it.date, it.release, 'data-dearly')}</div>
         <label class="check"><input type="checkbox" id="du" ${it.date ? '' : 'checked'}> Datum unbekannt</label></div>`;
     }
     if (it.media === 'tv' && it.status === 'seen' && it.rating != null) {
@@ -738,7 +756,7 @@ function detailHtml(it, inList) {
         ${it.seasons.map(s => !outSeason(s) && !it.seasonsSeen.includes(s.n) ? `<span class="chip soonc">S${s.n} · ${s.date ? 'ab ' + fmtDate(s.date) : 'angekündigt'}</span>` : `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''} ${rj.includes(s.n) ? 'rejc' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
         ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>
         ${rateSeasons(it).length ? `<div class="lbl ${miss.includes('srating') || miss.includes('sdate') ? 'miss' : ''}">Bewertung und Datum pro Staffel${miss.includes('srating') || miss.includes('sdate') ? ' · fehlt' : ''}</div>
-          <div class="slist">${rateSeasons(it).map(n => { const r = (it.sRatings || {})[n], d = (it.sDates || {})[n]; return `<button class="srow ${r == null || d === undefined ? 'open' : ''}" data-srate="${n}"><b>S${n}</b>${r != null ? scoreHtml(r, 20) : '<span class="need">bewerten</span>'}<span class="sd">${d ? fmtDate(d) : d === null ? 'Datum unbekannt' : '<span class="need">Datum fehlt</span>'}</span><span class="chev">›</span></button>`; }).join('')}</div>` : ''}
+          <div class="slist">${rateSeasons(it).map(n => { const r = (it.sRatings || {})[n], d = (it.sDates || {})[n]; return `<button class="srow ${r == null || d === undefined ? 'open' : ''}" data-srate="${n}"><b>S${n}</b>${r != null ? scoreHtml(r, 20) : '<span class="need">bewerten</span>'}<span class="sd">${d ? (isEarly(d, seasonRel(it, n)) ? '<i class="ew">⚠︎</i> ' : '') + fmtDate(d) : d === null ? 'Datum unbekannt' : '<span class="need">Datum fehlt</span>'}</span><span class="chev">›</span></button>`; }).join('')}</div>` : ''}
         ${miss.includes('eps') ? `<div class="lbl miss">Folgenstand prüfen · fehlt</div><div class="fine">TMDB fasst bei manchen Animes mehrere Staffeln zusammen. Stimmt die Folgenzahl unten? Sonst korrigieren.</div>` : ''}
         ${it.seasons.filter(s => it.seasonsSeen.includes(s.n) && airedEps(it, s.n) > 0).map(s => {
           const tot = airedEps(it, s.n), cur = Math.min((it.epsSeen || {})[s.n] ?? tot, tot);
@@ -822,6 +840,8 @@ function bindDetail(el, it, render) {
       haptic(); await save(it); render();
       if (adding && it.status !== 'watchlist' && complete(it, n) && (it.sRatings || {})[n] == null) seasonSheet(it, n, { todayDate: wasPending && it.status === 'seen' });
       if (!adding) { syncAgg(it); await save(it); render(); }
+    } else if ('dearly' in b.dataset) {
+      it.date = it.release; haptic(); await save(it); render();
     } else if (b.dataset.srate) {
       seasonSheet(it, +b.dataset.srate);
     } else if ('drop' in b.dataset) {
@@ -879,8 +899,11 @@ function bindDetail(el, it, render) {
   const on = (sel, ev, fn) => { const x = $(sel, pane); if (x) x.addEventListener(ev, fn); };
   if (!inList) return;
   if ($('#rt', pane)) bindRating($('#rt', pane), null, async v => { it.rating = v; await save(it); });
-  on('#du', 'change', async e => { const d = $('#dd', pane); d.disabled = e.target.checked; it.date = e.target.checked ? null : (d.value || today()); if (!e.target.checked && !d.value) d.value = it.date; await save(it); });
-  on('#dd', 'change', async e => { it.date = e.target.value || null; await save(it); });
+  // Erst nach dem Schliessen der Datumsauswahl zeigen, das Feld selbst bleibt unberührt
+  const earlyUpd = () => { const h = $('#ddh', pane); if (h) h.innerHTML = earlyHint(it.date, it.release, 'data-dearly'); };
+  on('#dd', 'blur', () => setTimeout(earlyUpd, 400));
+  on('#du', 'change', async e => { const d = $('#dd', pane); d.disabled = e.target.checked; it.date = e.target.checked ? null : (d.value || today()); if (!e.target.checked && !d.value) d.value = it.date; earlyUpd(); await save(it); });
+  on('#dd', 'change', async e => { it.date = e.target.value || null; if (document.activeElement !== e.target) earlyUpd(); await save(it); });
   on('#sd', 'change', async e => { it.startDate = e.target.value || null; await save(it); });
   pane.querySelectorAll('[data-epsin]').forEach(inp => inp.addEventListener('change', async () => {
     const n = +inp.dataset.epsin, tot = airedEps(it, n);
