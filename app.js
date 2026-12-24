@@ -46,7 +46,7 @@ const DB = {
 
 /* ========= Zustand ========= */
 const items = new Map();
-let S = { news: { list: [], since: null, last: 0, dismissed: [], accepted: [] }, apiKey: '', active: ['Netflix', 'Crunchyroll'], services: SERVICES.slice(), persons: ['Robin'], tags: [], lastBackup: null };
+let S = { news: { list: [], since: null, last: 0, dismissed: [], accepted: [] }, apiKey: '', active: [], services: SERVICES.slice(), persons: [], tags: [], lastBackup: null, name: '' };
 const ui = {
   tab: 'seen',
   seen: { view: 'list', cat: 'all', type: 'all', q: '', sort: 'date', genre: '', person: '', min: 0.5, max: 10, inc: false },
@@ -1744,8 +1744,8 @@ function parseImport(text) {
     if (!line) continue;
     if (/^liste\s+(zum|zu)\s+schauen|^watchlist/i.test(line)) { status = 'watchlist'; continue; }
     if (/^liste\s+geschaut|^gesehen/i.test(line)) { status = 'seen'; continue; }
-    if (!/^[-•*]/.test(line)) continue;
-    let s = line.replace(/^[-•*]\s*/, '').replace(/[‘’`]/g, "'");
+    if (/:$/.test(line)) continue;
+    let s = line.replace(/^([-•*·☐☑✓✔]|\d+[.)])\s*/, '').replace(/[‘’`]/g, "'");
     const info = (s.match(/\(([^)]*)\)/) || [])[1] || '';
     let title = s.replace(/\([^)]*\)/g, '').trim();
     let rewatch = false;
@@ -1765,8 +1765,8 @@ function parseImport(text) {
     const allSeasons = st === 'seen' && /komplett/.test(inf) && !seasons.length;
     const exceptLast = /(ausser|außer)\s+letzte/.test(inf);
     const query = ALIAS[norm(title)] || title;
-    out.push({ src: line.replace(/^[-•*]\s*/, ''), query, media, status: st, seasons, allSeasons, exceptLast, rewatch, cat: 'anime' });
-    if (withFilm) out.push({ src: `${title}: Film`, query, media: 'movie', status: 'seen', seasons: [], filmOf: query, cat: 'anime' });
+    out.push({ src: line.replace(/^[-•*]\s*/, ''), query, media, status: st, seasons, allSeasons, exceptLast, rewatch });
+    if (withFilm) out.push({ src: `${title}: Film`, query, media: 'movie', status: 'seen', seasons: [], filmOf: query });
   }
   // «XY Rewatch» auf der Watchlist: als Rewatch-Markierung am Original statt als eigener Eintrag
   for (const r of out.filter(o => o.rewatch && o.status === 'watchlist')) {
@@ -1781,7 +1781,7 @@ let importState = null;
 
 function openImportStart() {
   const el = openSheet(`${bar('Liste importieren')}<div class="body">
-    <div class="fine">Füge deine Liste ein, z.B. aus der Notizen-App. Jede Zeile beginnt mit «-». Eine Zeile «Liste zum Schauen:» schaltet auf Watchlist um. Angaben in Klammern wie «(S: 1,2)», «(komplett)», «(angefangen)» oder «(Film)» werden erkannt. Alle Titel landen unter Anime.</div>
+    <div class="fine">Füge deine Liste ein, z.B. aus der Notizen-App. Ein Titel pro Zeile, mit oder ohne «-» davor. Eine Zeile «Liste zum Schauen:» schaltet auf Watchlist um. Angaben in Klammern wie «(S: 1,2)», «(komplett)», «(angefangen)» oder «(Film)» werden erkannt. Animiertes landet unter Anime, der Rest unter Normal. Du bestätigst jeden Titel einzeln.</div>
     <textarea id="it" style="min-height:260px;margin-top:10px" placeholder="- Death Note (komplett)&#10;- Tokyo Ghoul (1. Season)"></textarea>
     <button class="btn pri" id="ip" style="width:100%;margin-top:10px">Liste prüfen</button><div id="iprev"></div></div>`);
   $('#ip', el).onclick = () => {
@@ -1853,11 +1853,11 @@ function openImportRun() {
   const take = async (e, x) => {
     let base;
     try { base = fromDetails(await details(x.media_type, x.id), x.media_type); }
-    catch (err) { base = { media: x.media_type, tmdbId: x.id, title: x.title || x.name, year: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path, backdrop: x.backdrop_path, genres: [], seasons: [], cast: [], providers: [], overview: x.overview || '', animeGuess: true }; }
+    catch (err) { base = { media: x.media_type, tmdbId: x.id, title: x.title || x.name, year: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path, backdrop: x.backdrop_path, genres: [], seasons: [], cast: [], providers: [], overview: x.overview || '', animeGuess: (x.genre_ids || []).includes(16) }; }
     const id = `${x.media_type}:${x.id}`;
     const it = items.get(id) || newItem(base, e.status);
     await hydrate(it, base);
-    Object.assign(it, { status: e.status, cat: 'anime', checked: false });
+    Object.assign(it, { status: e.status, cat: base.animeGuess ? 'anime' : 'normal', checked: false });
     if (e.status === 'seen') { it.rating = rating; it.date = it.date || null; }
     const nums = (it.seasons || []).map(s => s.n);
     if (e.allSeasons) it.seasonsSeen = nums;
@@ -1885,7 +1885,7 @@ function renderSettings() {
     <div class="chips">${S.services.map(s => `<button class="chip ${S.active.includes(s) ? 'on' : ''}" data-svc="${esc(s)}" style="${S.active.includes(s) ? 'background:rgba(51,209,122,.2);border-color:var(--green);color:#bff5d6' : ''}">${esc(s)}</button>`).join('')}
     <button class="chip add" data-newsvc>+ Dienst</button></div></div>
 
-    <div class="block"><h4>Personen</h4>${S.persons.map(p => `<div class="set-item"><span>${esc(p)}</span>${p === 'Robin' ? '<span class="fine">fest</span>' : `<button class="btn small danger" data-delperson="${esc(p)}">Entfernen</button>`}</div>`).join('')}
+    <div class="block"><h4>Personen</h4>${S.persons.map(p => `<div class="set-item"><span>${esc(p)}</span><button class="btn small danger" data-delperson="${esc(p)}">Entfernen</button></div>`).join('')}
     <button class="btn small" data-addperson style="margin-top:8px">+ Person</button></div>
 
     <div class="block"><h4>Tags</h4>${FIXED_TAGS.map(t => `<div class="set-item"><span>${esc(t)}</span><span class="fine">fest</span></div>`).join('')}
@@ -2123,6 +2123,54 @@ $('#bell').onclick = openNews;
 }
 $('#addBtn').onclick = openSearch;
 
+/* ========= Erster Start (für Freunde) ========= */
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function openWelcome() {
+  let step = 0;
+  const ov = document.createElement('div');
+  ov.className = 'onb';
+  document.body.appendChild(ov);
+  const done = async () => { S.onboarded = Date.now(); await saveSettings(); ov.remove(); renderView(); };
+  const draw = () => {
+    const dots = `<div class="onbdots">${[0, 1, 2, 3].map(i => `<i class="${i === step ? 'on' : ''}"></i>`).join('')}</div>`;
+    let h = '';
+    if (step === 0) h = `<img class="onblogo" src="icons/logo.png" alt=""><h2>Willkommen!</h2>
+      <p>Hier sammelst du alles, was du schaust: Filme, Serien und Animes, mit Bewertung, Watchlist und Jahresrückblick.</p>
+      <div class="onbmsg">«Viel Spass damit. Und wehe, du bewertest Frieren unter 9.»<b>Dario</b></div>
+      <label class="lbl">Wie heisst du?</label><input id="onn" placeholder="Dein Vorname" value="${esc(S.name || '')}" autocomplete="given-name">`;
+    else if (step === 1) h = `<h2>Deine Abos</h2><p>Welche Streamingdienste hast du? Titel, die dort laufen, werden grün markiert.</p>
+      <div class="chips">${S.services.map(x => `<button class="chip ${S.active.includes(x) ? 'on' : ''}" data-oab="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+    else if (step === 2) h = `<h2>Deine Liste mitnehmen</h2><p>Hast du schon eine Liste in den Notizen? Füg sie ein, und die App findet die Titel für dich. Du bestätigst jeden einzeln.</p>
+      <button class="btn pri big" data-oimp>Liste einfügen</button><p class="fine">Geht auch später unter Einstellungen → Liste importieren.</p>`;
+    else h = `<h2>Drei Tipps</h2><div class="onbtips">
+      <div><b>＋</b><span>Mit dem Plus unten rechts fügst du Titel hinzu.</span></div>
+      <div><b>🔔</b><span>Die Glocke meldet neue Staffeln und Filme zu deinen Serien.</span></div>
+      <div><b>💾</b><span>Deine Daten sind nur auf diesem iPhone. Mach regelmässig ein Backup, die App erinnert dich jede Woche.</span></div></div>`;
+    ov.innerHTML = `<div class="onbin">${dots}<div class="onbc">${h}</div>
+      <div class="onbbtns">${step < 3 ? '<button class="btn" data-oskip>Überspringen</button>' : ''}<button class="btn pri" data-onext>${step < 3 ? 'Weiter' : 'Los geht’s'}</button></div></div>`;
+    const n = $('#onn', ov); if (n) n.oninput = () => { S.name = n.value.trim(); };
+  };
+  ov.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.oab) { const x = b.dataset.oab; S.active = S.active.includes(x) ? S.active.filter(y => y !== x) : [...S.active, x]; draw(); }
+    else if ('oimp' in b.dataset) { await done(); openImportStart(); }
+    else if ('oskip' in b.dataset) done();
+    else if ('onext' in b.dataset) { haptic(); if (step < 3) { step++; draw(); await saveSettings(); } else done(); }
+  });
+  draw();
+}
+function openInstallHint() {
+  const ov = document.createElement('div');
+  ov.className = 'onb';
+  ov.innerHTML = `<div class="onbin"><div class="onbc"><img class="onblogo" src="icons/logo.png" alt=""><h2>Zuerst installieren</h2>
+    <p>Damit ĐɆ₲Ʉ₦ wie eine echte App funktioniert und deine Daten sicher bleiben, füge sie zum Home-Bildschirm hinzu:</p>
+    <ol class="onbsteps"><li>Tippe unten auf <b>Teilen</b> <span class="shr">⬆︎</span></li><li>Wähle <b>Zum Home-Bildschirm</b></li><li>Tippe auf <b>Hinzufügen</b> und öffne die App dort</li></ol>
+    <p class="fine">Was du hier im Browser einträgst, ist in der installierten App nicht dabei.</p></div>
+    <div class="onbbtns"><button class="btn" data-ianyway>Trotzdem im Browser nutzen</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('[data-ianyway]').onclick = () => { ov.remove(); try { sessionStorage.setItem('degun-browser', '1'); } catch (e) {} openWelcome(); };
+}
+
 /* ========= Start ========= */
 (async () => {
   try {
@@ -2143,11 +2191,18 @@ $('#addBtn').onclick = openSearch;
       S.prevDate1 = Date.now(); await saveSettings();
     }
     await linkSequels();
+    // Bestehende Nutzer (mit Daten) überspringen den Willkommensbildschirm
+    if (!S.onboarded && items.size) { S.onboarded = Date.now(); if (!S.name && S.persons.includes('Robin')) S.name = 'Dario'; await saveSettings(); }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { toast('Speicher konnte nicht geöffnet werden'); }
   try { const vw = localStorage.getItem('degun-view'); if (vw) ui.seen.view = vw; } catch (e) {}
   setTab('seen');
   updateBell();
+  if (!S.onboarded && !items.size) {
+    const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    let br = false; try { br = sessionStorage.getItem('degun-browser') === '1'; } catch (e) {}
+    setTimeout(() => (iOS && !isStandalone() && !br ? openInstallHint() : openWelcome()), 2200);
+  }
   setTimeout(async () => { try { await syncCollections(); } catch (e) {} if (navigator.onLine !== false && Date.now() - (NEWS().last || 0) > 20 * 3600e3) checkNews(false); }, 2500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07090f">
+<title>Ein Geschenk für dich</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--or:#ff7a1a;--or2:#ffa04d;--bl:#3a86ff;--ink:#eef1fa;--mute:#98a1bd;--line:rgba(140,160,220,.16);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#07090f;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;min-height:100%}
+body{background:radial-gradient(90% 50% at 85% 0%,rgba(255,122,26,.28),transparent 70%),radial-gradient(80% 45% at 0% 100%,rgba(58,134,255,.22),transparent 70%),#07090f;min-height:100vh;overflow-x:hidden}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;max-width:460px;margin:0 auto;padding:calc(var(--st) + 28px) 22px calc(var(--sb) + 40px)}
+.logo{height:28px;display:block;margin:0 auto 22px}
+h1{font:400 44px/1 "Bebas Neue",Inter,sans-serif;letter-spacing:.03em;text-align:center;margin:0 0 6px}
+.sub{text-align:center;color:var(--mute);margin:0 0 26px}
+/* Geschenk */
+.gift{position:relative;width:200px;height:200px;margin:30px auto 10px;cursor:pointer;animation:wob 2.4s ease-in-out infinite}
+@keyframes wob{0%,100%{transform:rotate(0)}8%{transform:rotate(-4deg)}16%{transform:rotate(4deg)}24%{transform:rotate(0)}}
+.box{position:absolute;left:14px;right:14px;bottom:0;height:130px;border-radius:12px;background:linear-gradient(135deg,#ff8a2a,#e5480a);box-shadow:0 20px 50px rgba(255,90,0,.35),inset 0 -12px 0 rgba(0,0,0,.12)}
+.lid{position:absolute;left:4px;right:4px;top:42px;height:40px;border-radius:10px;background:linear-gradient(135deg,#ffa04d,#ff6a10);box-shadow:0 6px 0 rgba(0,0,0,.15);transition:transform .7s cubic-bezier(.3,1.6,.5,1),opacity .7s}
+.rib{position:absolute;left:50%;width:26px;margin-left:-13px;background:linear-gradient(90deg,#3a86ff,#7fb0ff,#3a86ff)}
+.box .rib{top:0;bottom:0}.lid .rib{top:0;bottom:0}
+.bow{position:absolute;left:50%;top:-32px;width:90px;margin-left:-45px;height:40px}
+.bow::before,.bow::after{content:"";position:absolute;top:0;width:44px;height:36px;border:9px solid #5b9bff;border-radius:50% 50% 10% 50%}
+.bow::before{left:0;transform:rotate(-20deg)}.bow::after{right:0;transform:scaleX(-1) rotate(-20deg)}
+.tap{text-align:center;color:var(--or2);font-weight:600;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.gift.open{animation:none;cursor:default}
+.gift.open .lid{transform:translateY(-140px) rotate(-25deg);opacity:0}
+.gift.open .box{animation:sink .8s .3s both}
+@keyframes sink{to{transform:translateY(30px) scale(.8);opacity:0}}
+/* Karte */
+.card{display:none;background:rgba(20,24,40,.85);border:1px solid var(--line);border-radius:22px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.card.show{display:block;animation:up .7s both}
+@keyframes up{from{opacity:0;transform:translateY(30px) scale(.96)}}
+.card p{margin:0 0 14px}
+.card .hi{font:400 34px/1 "Bebas Neue",Inter,sans-serif;color:var(--or2);letter-spacing:.03em;margin-bottom:14px}
+.card .ps{color:#cfd5e8;font-style:italic}
+.card .sig{font-weight:700;margin:18px 0 0}
+.steps{display:none;margin-top:22px}
+.steps.show{display:block;animation:up .7s .3s both}
+h2{font:400 30px/1 "Bebas Neue",Inter,sans-serif;letter-spacing:.03em;margin:0 0 12px}
+ol{margin:0;padding:0;list-style:none;counter-reset:s}
+li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;background:rgba(20,24,40,.7);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:8px}
+li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:50%;background:var(--or);color:#fff;font-weight:700;display:grid;place-items:center;font-size:15px}
+li small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.shr{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 4px;font-size:12px;line-height:16px}
+.go{display:block;text-align:center;text-decoration:none;color:#fff;font-weight:700;font-size:18px;padding:16px;border-radius:16px;background:linear-gradient(135deg,var(--or),#ff5200);box-shadow:0 10px 30px rgba(255,90,0,.4);margin:18px 0 8px}
+.fine{color:var(--mute);font-size:13px;text-align:center}
+.spark{position:fixed;z-index:5;width:8px;height:8px;border-radius:50%;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <img class="logo" src="icons/logo.png" alt="ĐɆ₲Ʉ₦">
+  <h1 id="t">Ein Geschenk für dich</h1>
+  <p class="sub">Frohe Weihnachten 2026</p>
+  <div class="gift" id="gift" role="button" aria-label="Geschenk öffnen">
+    <div class="box"><div class="rib"></div></div>
+    <div class="lid"><div class="rib"></div><div class="bow"></div></div>
+  </div>
+  <p class="tap" id="tap">Tippe aufs Geschenk</p>
+
+  <div class="card" id="card">
+    <div class="hi" id="hi">Hey du</div>
+    <p>Frohe Weihnachten!</p>
+    <p>Ich weiss ja, wie das bei dir läuft: Du schaust eine Serie, findest sie «mega», und drei Wochen später weisst du weder, wie sie hiess, noch ob du Staffel 2 überhaupt angefangen hast. Damit ist jetzt Schluss.</p>
+    <p>Darum bekommst du dieses Jahr <b>ĐɆ₲Ʉ₦</b>: deine eigene App für Filme, Serien und Animes. Mit Bewertungen, Watchlist, Meldungen zu neuen Staffeln und einem Jahresrückblick, der dir schwarz auf weiss zeigt, wie viele Stunden deines Lebens du vor dem Bildschirm verbracht hast. Viel Spass beim Verdrängen.</p>
+    <p>Ich habe sie selbst gebaut. Also behandle sie bitte besser als deinen Schlafrhythmus.</p>
+    <p class="ps" id="ps"></p>
+    <p class="sig">Frohe Festtage<br>Dario</p>
+  </div>
+
+  <section class="steps" id="steps">
+    <h2>So holst du dir die App</h2>
+    <ol>
+      <li><span><b>Seite in Safari öffnen</b><small>Kommst du aus WhatsApp? Tippe unten rechts auf das Kompass-Symbol oder oben rechts auf ••• und dann «In Safari öffnen».</small></span></li>
+      <li><span><b>Unten auf «Zur App» tippen</b></span></li>
+      <li><span><b>Dort auf Teilen tippen</b> <span class="shr">⬆︎</span><small>Das Quadrat mit dem Pfeil, unten in der Mitte von Safari.</small></span></li>
+      <li><span><b>«Zum Home-Bildschirm» wählen</b> und auf «Hinzufügen» tippen<small>Allenfalls etwas nach unten scrollen, um den Eintrag zu finden.</small></span></li>
+      <li><span><b>App auf dem Home-Bildschirm öffnen</b><small>Ab dann immer von dort starten, nicht aus Safari.</small></span></li>
+    </ol>
+    <a class="go" href="./">Zur App ›</a>
+    <p class="fine">Deine Daten bleiben nur auf deinem iPhone. Niemand sonst sieht sie, auch Dario nicht.</p>
+  </section>
+</main>
+<script>
+const P = {
+  dave: { name: 'Dave', ps: 'PS: Dave, du stehst in meiner App übrigens schon als Schau-Partner drin. Ich erwarte, dass du dich revanchierst.' },
+  lino: { name: 'Lino', ps: 'PS: Lino, es gibt sogar einen Knopf «Nicht weiterschauen». Der ist quasi für dich gemacht.' }
+};
+const key = (new URLSearchParams(location.search).get('f') || '').toLowerCase().trim();
+const who = P[key] || (key ? { name: key.charAt(0).toUpperCase() + key.slice(1), ps: '' } : null);
+if (who) {
+  document.title = `Ein Geschenk für ${who.name}`;
+  document.getElementById('t').textContent = `Ein Geschenk für ${who.name}`;
+  document.getElementById('hi').textContent = `Hey ${who.name}`;
+}
+const ps = document.getElementById('ps');
+if (who && who.ps) ps.textContent = who.ps; else ps.remove();
+
+// Schnee
+const cv = document.getElementById('snow'), cx = cv.getContext('2d');
+let W, H, flakes = [];
+const size = () => { W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; };
+size(); addEventListener('resize', size);
+for (let i = 0; i < 70; i++) flakes.push({ x: Math.random(), y: Math.random(), r: Math.random() * 2.2 + .6, s: Math.random() * .4 + .15, w: Math.random() * 6 });
+(function tick(t) {
+  cx.clearRect(0, 0, W, H);
+  cx.fillStyle = 'rgba(255,255,255,.75)';
+  for (const f of flakes) {
+    f.y += f.s / 400; if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); }
+    const x = (f.x + Math.sin(t / 1500 + f.w) * .01) * W, y = f.y * H;
+    cx.beginPath(); cx.arc(x, y, f.r * devicePixelRatio, 0, 7); cx.fill();
+  }
+  requestAnimationFrame(tick);
+})(0);
+
+// Geschenk öffnen
+const gift = document.getElementById('gift');
+gift.addEventListener('click', () => {
+  if (gift.classList.contains('open')) return;
+  gift.classList.add('open');
+  document.getElementById('tap').remove();
+  if (navigator.vibrate) navigator.vibrate(30);
+  const r = gift.getBoundingClientRect(), cx0 = r.left + r.width / 2, cy0 = r.top + r.height / 2;
+  for (let i = 0; i < 40; i++) {
+    const s = document.createElement('i'); s.className = 'spark';
+    s.style.left = cx0 + 'px'; s.style.top = cy0 + 'px';
+    s.style.background = ['#ff7a1a', '#ffb060', '#3a86ff', '#ffffff', '#ffd36b'][i % 5];
+    document.body.appendChild(s);
+    const a = Math.random() * Math.PI * 2, d = 80 + Math.random() * 160;
+    s.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d - 60}px) scale(.3)`, opacity: 0 }], { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(.2,.8,.3,1)' }).onfinish = () => s.remove();
+  }
+  setTimeout(() => {
+    gift.style.display = 'none';
+    document.getElementById('card').classList.add('show');
+    document.getElementById('steps').classList.add('show');
+  }, 900);
+});
+</script>
+</body>
+</html>

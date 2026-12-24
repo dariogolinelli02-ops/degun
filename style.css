@@ -450,3 +450,26 @@ button.bar-row{width:100%;background:none;border:0;padding:3px 0;color:inherit;f
 .dgrp.open .dgb{display:block}
 .dgi{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(140,160,220,.1);font-size:14px}
 .dgi span{flex:1;min-width:0}.dgi .btn{flex:none;width:40px;padding:6px 0}
+/* Willkommen / Installation */
+.onb{position:fixed;inset:0;z-index:150;background:radial-gradient(90% 50% at 85% 0%,rgba(255,122,26,.25),transparent 70%),radial-gradient(80% 45% at 0% 100%,rgba(58,134,255,.2),transparent 70%),#07090f;overflow-y:auto;animation:vfade .4s ease-out}
+.onbin{min-height:100%;max-width:460px;margin:0 auto;padding:calc(var(--st) + 30px) 22px calc(var(--sb) + 24px);display:flex;flex-direction:column}
+.onbc{flex:1}
+.onbc h2{font:400 40px/1 "Bebas Neue",Inter,sans-serif;letter-spacing:.03em;margin:10px 0 10px}
+.onbc p{color:#cfd5e8;margin:0 0 16px}
+.onblogo{height:30px;display:block;margin:10px 0 24px}
+.onbmsg{background:rgba(20,24,40,.8);border:1px solid var(--line);border-left:3px solid var(--or);border-radius:14px;padding:14px 16px;margin:6px 0 22px;font-style:italic;color:#e8ecf8}
+.onbmsg b{display:block;font-style:normal;color:var(--or2);margin-top:6px}
+.onbdots{display:flex;gap:6px;margin-bottom:12px}
+.onbdots i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.15)}
+.onbdots i.on{background:var(--or)}
+.onbbtns{display:flex;gap:10px;margin-top:20px}
+.onbbtns .btn{flex:1;padding:14px}
+.btn.big{width:100%;padding:16px;font-size:17px;margin:6px 0 12px}
+.onbtips{display:flex;flex-direction:column;gap:10px}
+.onbtips div{display:flex;gap:14px;align-items:center;background:rgba(20,24,40,.8);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.onbtips b{font-size:22px;width:28px;text-align:center;color:var(--or)}
+.onbsteps{padding-left:20px;margin:0 0 16px;line-height:1.9}
+.shr{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 4px;font-size:12px;line-height:16px}
+.onbc .lbl{display:block;margin:4px 0 8px}
+.onbc input{display:block;width:100%;background:#151a30;border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--ink);font:inherit;font-size:17px}
+.onbc input:focus{outline:none;border-color:var(--or)}
