@@ -1208,7 +1208,8 @@ async function checkNews(manual) {
   if (manual) toast(found.length ? `${found.length} Neuigkeit${found.length > 1 ? 'en' : ''} gefunden` : 'Nichts Neues gefunden');
 }
 const newsLabel = x => x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title;
-function rejectNews(x) { const N = NEWS(); N.dismissed.push({ key: x.key, label: newsLabel(x) }); N.list = N.list.filter(y => y !== x); }
+const dismissEntry = x => ({ key: x.key, label: newsLabel(x), group: x.type === 'movie' ? (items.get(x.fromId)?.title || x.title) : x.title, poster: x.poster || null, when: Date.now() });
+function rejectNews(x) { const N = NEWS(); N.dismissed.push(dismissEntry(x)); N.list = N.list.filter(y => y !== x); }
 async function acceptMovieNews(x) {
   const src = items.get(x.fromId);
   let base;
@@ -1262,11 +1263,11 @@ function openNews() {
     if ('rejall' in b.dataset) {
       const back = N.list.filter(x => x.backlog);
       if (!confirm(`${back.length} Einträge ablehnen?`)) return;
-      N.dismissed.push(...back.map(x => ({ key: x.key, label: x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title })));
+      N.dismissed.push(...back.map(dismissEntry));
       N.list = N.list.filter(x => !x.backlog);
     } else if (b.dataset.rej) {
       const x = N.list.find(y => y.key === b.dataset.rej); if (!x) return;
-      N.dismissed.push({ key: x.key, label: x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title });
+      N.dismissed.push(dismissEntry(x));
       N.list = N.list.filter(y => y !== x);
     } else if (b.dataset.acc) {
       const x = N.list.find(y => y.key === b.dataset.acc); if (!x) return;
@@ -1485,6 +1486,53 @@ function renderStats() {
   return h;
 }
 const uniqBy = (arr, fn) => { const s = new Set(); return arr.filter(x => { const k = fn(x); if (s.has(k)) return false; s.add(k); return true; }); };
+
+/* ========= Abgelehnte Neuigkeiten ========= */
+function dismissGroup(x) {
+  if (x.group) return x.group;
+  const l = norm(x.label);
+  let best = null;
+  for (const it of items.values()) { const t = norm(it.title); if (t && l.startsWith(t) && (!best || t.length > norm(best).length)) best = it.title; }
+  return best || String(x.label).split(/: | - /)[0];
+}
+function openDismissed() {
+  let q = '';
+  const open = new Set();
+  const el = openSheet('');
+  const draw = () => {
+    const N = NEWS();
+    const list = N.dismissed.filter(x => !q || norm(x.label).includes(norm(q)));
+    const groups = new Map();
+    for (const x of list) { const g = dismissGroup(x); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(x); }
+    const gs = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const short = (x, g) => { const l = String(x.label); return norm(l).startsWith(norm(g)) && l.length > g.length ? l.slice(g.length).replace(/^\s*[:\-–]\s*/, '') || l : l; };
+    const pos = $('.pane', el)?.scrollTop || 0;
+    $('.pane', el).innerHTML = `${bar('Abgelehnt')}<div class="body">
+      <div class="fine" style="margin-bottom:10px">Wiederhergestellte Einträge erscheinen beim nächsten Aktualisieren wieder in der Glocke.</div>
+      <input id="dq" type="search" placeholder="Suchen…" value="${esc(q)}" style="margin-bottom:12px">
+      ${gs.length ? gs.map(([g, xs]) => { const it = [...items.values()].find(i => i.title === g); const pst = it?.poster || xs.find(x => x.poster)?.poster;
+        return `<div class="dgrp ${open.has(g) || q ? 'open' : ''}"><button class="dgh" data-dg="${esc(g)}">${poster(pst, 'w92')}<span><b>${esc(g)}</b><small>${xs.length} abgelehnt</small></span><i>›</i></button>
+        <div class="dgb">${xs.map(x => `<div class="dgi"><span>${esc(short(x, g))}</span><button class="btn small" data-und="${esc(x.key)}">↺</button></div>`).join('')}
+        ${xs.length > 1 ? `<button class="btn small" data-undg="${esc(g)}" style="width:100%;margin-top:6px">Alle ${xs.length} wiederherstellen</button>` : ''}</div></div>`; }).join('') : '<div class="empty">Nichts gefunden.</div>'}
+      </div>`;
+    $('.pane', el).scrollTop = pos;
+    const inp = $('#dq', el);
+    inp.oninput = () => { q = inp.value; const c = inp.selectionStart; draw(); const i2 = $('#dq', el); i2.focus(); i2.setSelectionRange(c, c); };
+  };
+  const restore = async keys => {
+    const N = NEWS(); N.dismissed = N.dismissed.filter(x => !keys.includes(x.key)); N.last = 0;
+    await saveSettings(); haptic(); toast(keys.length > 1 ? `${keys.length} wiederhergestellt` : 'Wiederhergestellt');
+    if (!N.dismissed.length) { closeSheet(el); renderView(); return; }
+    draw(); renderView();
+  };
+  $('.pane', el).addEventListener('click', e => {
+    const b = e.target.closest('[data-dg],[data-und],[data-undg]'); if (!b) return;
+    if (b.dataset.dg) { const g = b.dataset.dg; open.has(g) ? open.delete(g) : open.add(g); draw(); }
+    else if (b.dataset.und) restore([b.dataset.und]);
+    else if (b.dataset.undg) { const g = b.dataset.undg; restore(NEWS().dismissed.filter(x => dismissGroup(x) === g).map(x => x.key)); }
+  });
+  draw();
+}
 
 /* ========= Jahresrückblick (Story) ========= */
 function wrappedData(year) {
@@ -1848,7 +1896,7 @@ function renderSettings() {
     ${importState ? `<button class="btn pri" data-iresume style="width:100%;margin-bottom:8px">Import fortsetzen (${importState.pos} / ${importState.queue.length})</button>` : ''}
     <button class="btn" data-istart style="width:100%">${importState ? 'Neuen Import starten' : 'Liste importieren'}</button></div>
 
-    ${NEWS().dismissed.length ? `<div class="block"><h4>Abgelehnte Neuigkeiten</h4>${NEWS().dismissed.slice().reverse().map(x => `<div class="set-item"><span>${esc(x.label)}</span><button class="btn small" data-undismiss="${esc(x.key)}">Wiederherstellen</button></div>`).join('')}</div>` : ''}
+    ${NEWS().dismissed.length ? `<div class="block"><h4>Abgelehnte Neuigkeiten</h4><button class="set-link" data-dismissed><span>${NEWS().dismissed.length} abgelehnte Staffeln, Folgen und Filme</span><b>›</b></button></div>` : ''}
 
     <div class="block"><h4>Backup</h4><div class="fine">Letztes Backup: ${esc(lb)} · ${items.size} Titel</div>
     <div class="row2" style="margin-top:10px"><button class="btn pri" data-backup>Exportieren</button><button class="btn" data-import>Importieren</button></div>
@@ -2021,6 +2069,7 @@ $('#view').addEventListener('click', async e => {
   else if ('review' in d) startReview();
   else if ('refresh' in d) { if (checking) return; b.textContent = 'Aktualisiere…'; await checkNews(true); }
   else if ('inc' in d) { ui.seen.inc = !ui.seen.inc; renderView(); }
+  else if ('dismissed' in d) openDismissed();
   else if (d.undismiss) { const N = NEWS(); N.dismissed = N.dismissed.filter(x => x.key !== d.undismiss); N.last = 0; await saveSettings(); renderView(); toast('Erscheint beim nächsten Aktualisieren wieder'); }
   else if ('wrapped' in d) openWrapped();
   else if ('istart' in d) openImportStart();

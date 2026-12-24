@@ -437,3 +437,16 @@ button.bar-row{width:100%;background:none;border:0;padding:3px 0;color:inherit;f
 .story.paused .stbars{opacity:.4}
 .cols>button{flex:1;gap:3px;font-size:11px;min-width:0}
 .chip.soonc{opacity:.55;border-style:dashed;cursor:default;font-size:13px}
+/* Abgelehnte Neuigkeiten */
+.set-link{display:flex;align-items:center;justify-content:space-between;width:100%;background:#151a30;border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--ink);font:inherit;font-size:15px;text-align:left}
+.set-link b{color:var(--mute);font-size:22px;font-weight:400}
+.dgrp{background:#151a30;border:1px solid var(--line);border-radius:14px;margin-bottom:8px;overflow:hidden}
+.dgh{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;color:var(--ink);font:inherit;text-align:left;padding:8px 12px}
+.dgh img,.dgh .ph{width:36px;height:54px;border-radius:6px;object-fit:cover;flex:none}
+.dgh span{flex:1;min-width:0}.dgh b{display:block;font-size:15px;line-height:1.25}.dgh small{color:var(--mute);font-size:12px}
+.dgh i{font-style:normal;color:var(--mute);font-size:22px;transition:transform .2s}
+.dgrp.open .dgh i{transform:rotate(90deg)}
+.dgb{display:none;padding:0 12px 10px}
+.dgrp.open .dgb{display:block}
+.dgi{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(140,160,220,.1);font-size:14px}
+.dgi span{flex:1;min-width:0}.dgi .btn{flex:none;width:40px;padding:6px 0}
