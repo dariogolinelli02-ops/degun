@@ -474,3 +474,7 @@ button.bar-row{width:100%;background:none;border:0;padding:3px 0;color:inherit;f
 .onbc input{display:block;width:100%;background:#151a30;border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--ink);font:inherit;font-size:17px}
 .onbc input:focus{outline:none;border-color:var(--or)}
 .mic{width:20px;height:20px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+
+/* Offline-Hinweis */
+.offline{margin:4px 14px 6px;padding:7px 12px;border-radius:12px;background:rgba(58,134,255,.14);border:1px solid rgba(58,134,255,.5);font-size:13px;line-height:1.3;text-align:center}
+.offline[hidden]{display:none}

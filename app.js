@@ -1147,8 +1147,11 @@ async function checkNews(manual) {
   const known = new Set([...N.list.map(x => x.key), ...N.dismissed.map(x => x.key), ...N.accepted]);
   const targets = [...items.values()].filter(i => i.status === 'seen' || ACTIVE(i.status));
   const cols = new Map(), found = [];
+  // Nicht erreichbar zählt als Fehler, ein auf TMDB gelöschter Titel (404) nicht
+  let reached = 0, fails = 0;
+  const net = p => p.then(r => { reached++; return r; }, e => { if (e.message === 'http 404') reached++; else fails++; throw e; });
   await pool(targets, 4, async it => {
-    const fresh = fromDetails(await details(it.media, it.tmdbId), it.media);
+    const fresh = fromDetails(await net(details(it.media, it.tmdbId)), it.media);
     await hydrate(it, fresh);
     await DB.put('items', it);
     if (it.media === 'tv' && !it.dropped) {
@@ -1185,7 +1188,7 @@ async function checkNews(manual) {
         found.push({ key, type: 'movie', tmdbId: m.id, fromId: it.id, date: m.date, title: m.title, poster: m.poster, backlog: released && m.date < N.since, series: null });
       }
     } else if (it.collection) {
-      if (!cols.has(it.collection.id)) cols.set(it.collection.id, tmdb(`/collection/${it.collection.id}`));
+      if (!cols.has(it.collection.id)) cols.set(it.collection.id, net(tmdb(`/collection/${it.collection.id}`)));
       const col = await cols.get(it.collection.id);
       applyColl(it.collection.id, col);
       for (const p of col.parts || []) {
@@ -1199,13 +1202,16 @@ async function checkNews(manual) {
     }
   });
   N.list.push(...found);
-  N.last = Date.now();
+  if (!fails) N.last = Date.now(); // sonst beim nächsten Start nochmals prüfen
   checking = false;
   await saveSettings();
   updateBell();
   renderView();
   const open = stack.find(s => s._news); if (open) open._news();
-  if (manual) toast(found.length ? `${found.length} Neuigkeit${found.length > 1 ? 'en' : ''} gefunden` : 'Nichts Neues gefunden');
+  const offline = navigator.onLine === false;
+  if (manual && !reached && (fails || offline)) toast(offline ? 'Keine Internetverbindung' : 'TMDB nicht erreichbar. Bitte später nochmals versuchen.');
+  else if (manual && fails && !found.length) toast('Nicht alle Titel konnten geprüft werden. Bitte später nochmals versuchen.');
+  else if (manual) toast(found.length ? `${found.length} Neuigkeit${found.length > 1 ? 'en' : ''} gefunden` : 'Nichts Neues gefunden');
 }
 const newsLabel = x => x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title;
 const dismissEntry = x => ({ key: x.key, label: newsLabel(x), group: x.type === 'movie' ? (items.get(x.fromId)?.title || x.title) : x.title, poster: x.poster || null, when: Date.now() });
@@ -2003,19 +2009,38 @@ async function exportBackup() {
     toast('Backup erstellt');
   } catch (e) { if (e.name !== 'AbortError') toast('Backup fehlgeschlagen'); }
 }
+// Liste und Einstellungen in einem einzigen Schritt ersetzen: klappt alles, oder es bleibt alles, wie es war
+function replaceAll(list, settings) {
+  return new Promise((res, rej) => {
+    const t = DB.db.transaction(['items', 'meta'], 'readwrite');
+    t.oncomplete = () => res();
+    t.onerror = t.onabort = () => rej(t.error || new Error('abort'));
+    try {
+      const st = t.objectStore('items');
+      st.clear();
+      for (const it of list) st.put(it);
+      t.objectStore('meta').put({ k: 'settings', ...settings });
+    } catch (e) { rej(e); t.abort(); }
+  });
+}
 async function importBackup(file) {
+  if (checking) { toast('Aktualisierung läuft noch. Bitte gleich nochmals versuchen.'); return; }
+  let valid = false;
   try {
     const data = JSON.parse(await file.text());
-    if (data.app !== 'degun' || !Array.isArray(data.items)) throw new Error('format');
+    if (data.app !== 'degun' || !Array.isArray(data.items) || data.items.some(it => !it || !it.id || !it.title)) throw new Error('format');
+    valid = true;
     if (!confirm(`${data.items.length} Titel aus dem Backup vom ${fmtDate(String(data.exported).slice(0, 10))} laden? Die aktuellen Daten werden ersetzt.`)) return;
-    await DB.clear('items'); items.clear();
     const old = !data.settings?.fullCheck1; // Backup von vor der Komplett-Prüfung
-    for (const it of data.items) { if (old && it.checked !== true) it.checked = false; if (it.media === 'tv' && it.prevDate === undefined && it.date) it.prevDate = it.date; items.set(it.id, it); await DB.put('items', it); }
-    S = { ...S, ...data.settings, apiKey: data.settings?.apiKey || S.apiKey, fullCheck1: S.fullCheck1 || Date.now() };
-    await saveSettings();
+    for (const it of data.items) { if (old && it.checked !== true) it.checked = false; if (it.media === 'tv' && it.prevDate === undefined && it.date) it.prevDate = it.date; }
+    const next = { ...S, ...data.settings, apiKey: data.settings?.apiKey || S.apiKey, fullCheck1: S.fullCheck1 || Date.now() };
+    await replaceAll(data.items, next);
+    items.clear();
+    for (const it of data.items) items.set(it.id, it);
+    S = next;
     renderView();
     toast(`${data.items.length} Titel wiederhergestellt`);
-  } catch (e) { toast('Diese Datei ist kein gültiges ĐɆ₲Ʉ₦-Backup'); }
+  } catch (e) { toast(valid ? 'Einlesen fehlgeschlagen. Deine Liste ist unverändert.' : 'Diese Datei ist kein gültiges ĐɆ₲Ʉ₦-Backup. Deine Liste ist unverändert.', null, null, 5000); }
 }
 
 /* ========= Globale Events ========= */
@@ -2096,7 +2121,7 @@ $('#view').addEventListener('change', e => {
   else if (e.target.id === 'wp') { ui.watch.person = e.target.value; renderView(); }
   else if (e.target.id === 'xp') { ui.current.person = e.target.value; renderView(); }
   else if (e.target.id === 'sy') { statYear = e.target.value; renderView(); }
-  else if (e.target.id === 'imf' && e.target.files[0]) importBackup(e.target.files[0]);
+  else if (e.target.id === 'imf' && e.target.files[0]) { importBackup(e.target.files[0]); e.target.value = ''; }
 });
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $('#bell').onclick = openNews;
@@ -2122,6 +2147,17 @@ $('#bell').onclick = openNews;
   });
 }
 $('#addBtn').onclick = openSearch;
+/* Offline-Hinweis auf allen Tabs */
+{
+  const o = document.createElement('div');
+  o.id = 'offline'; o.className = 'offline'; o.setAttribute('role', 'status');
+  o.textContent = 'Offline: Suche und Neuigkeiten gehen gerade nicht';
+  $('#view').before(o);
+  const upd = () => { o.hidden = navigator.onLine !== false; };
+  addEventListener('online', upd); addEventListener('offline', upd); addEventListener('pageshow', upd);
+  document.addEventListener('visibilitychange', upd);
+  upd();
+}
 
 /* ========= Erster Start (für Freunde) ========= */
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
