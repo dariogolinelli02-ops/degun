@@ -123,7 +123,7 @@ function fromDetails(d, media) {
   return {
     tmdbId: d.id, media,
     title: d.title || d.name, original: d.original_title || d.original_name,
-    year: (d.release_date || d.first_air_date || '').slice(0, 4),
+    year: (d.release_date || d.first_air_date || '').slice(0, 4), release: d.release_date || null,
     poster: d.poster_path || null, backdrop: d.backdrop_path || null,
     genres, overview: d.overview || '',
     runtime: media === 'movie' ? (d.runtime || null) : null,
@@ -1000,6 +1000,31 @@ function renderSeen() {
        <button class="btn ${f.inc ? 'pri' : ''}" data-inc>Unvollständig${(() => { const n = [...items.values()].filter(i => i.status === 'seen' && missing(i).length).length; return n ? ` (${n})` : ''; })()}</button></div><div id="seenList">${seenListHtml()}</div>`;
 }
 
+/* Demnächst: vorgemerkte Staffeln und Filme, die noch nicht erschienen sind */
+function upcoming(i) {
+  if (i.media === 'tv') {
+    const pend = pendingOpen(i).filter(p => p.kind !== 'eps');
+    if (pend.length) {
+      const info = pend.map(p => { const s = (i.seasons || []).find(x => x.n === p.n); return { n: p.n, out: s ? outSeason(s) : !!(p.date && p.date <= today()), date: (s && s.date) || p.date || null }; });
+      if (info.some(x => x.out)) return null;
+      const d = info.map(x => x.date).filter(Boolean).sort()[0] || null;
+      return { date: d, what: info.map(x => 'S' + x.n).join(', ') };
+    }
+    if (i.status === 'watchlist' && (i.seasons || []).length && !(i.seasons || []).some(outSeason)) {
+      const d = (i.seasons || []).map(x => x.date).filter(Boolean).sort()[0] || null;
+      return { date: d, what: 'S1' };
+    }
+    return null;
+  }
+  if (i.status !== 'watchlist') return null;
+  if (i.release) return i.release > today() ? { date: i.release, what: 'Film' } : null;
+  return !i.year || +i.year > +today().slice(0, 4) ? { date: null, what: 'Film' } : null;
+}
+function upBadge(u) {
+  if (!u.date) return `<span class="badge or">${u.what} · Datum offen</span>`;
+  const days = Math.round((new Date(u.date) - new Date(today())) / 864e5);
+  return `<span class="badge or">${u.what} · ab ${fmtDate(u.date)}</span>${days <= 60 ? `<span class="badge">in ${days} Tag${days === 1 ? '' : 'en'}</span>` : ''}`;
+}
 function renderWatch() {
   const f = ui.watch;
   const match = i => (f.cat === 'all' || i.cat === f.cat) && (!f.tag || i.tags.includes(f.tag)) && (!f.person || i.persons.includes(f.person)) && (!f.avail || available(i));
@@ -1019,9 +1044,12 @@ function renderWatch() {
     + `<div class="chips" style="margin:8px 0">${allTags().map(t => `<button class="chip ${f.tag === t ? 'on' : ''}" data-wtag="${esc(t)}">${esc(t)}</button>`).join('')}
       <button class="chip ${f.avail ? 'on' : ''}" data-avail style="${f.avail ? '' : 'border-color:rgba(51,209,122,.5)'}">Jetzt verfügbar</button></div>
       <div class="ctrl"><select id="wp"><option value="">Alle Personen</option>${persons.map(p => `<option ${f.person === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>`;
+  const up = new Map(all.map(i => [i, upcoming(i)]).filter(([, u]) => u));
+  const later = [...up.keys()].filter(i => i.status === 'watchlist' || !ACTIVE(i.status)).sort((a, b) => (up.get(a).date || '9999').localeCompare(up.get(b).date || '9999') || a.title.localeCompare(b.title));
   const body = sec('Rewatch', all.filter(i => i.status === 'seen' && i.rewatch && !pendingOpen(i).length))
-    + sec('Filme', all.filter(i => i.status === 'watchlist' && i.media === 'movie'))
-    + sec('Serien', all.filter(i => i.media === 'tv' && (i.status === 'watchlist' || (!ACTIVE(i.status) && pendingOpen(i).length))), i => pendExtra(i) + extra(i));
+    + sec('Filme', all.filter(i => i.status === 'watchlist' && i.media === 'movie' && !up.has(i)))
+    + sec('Serien', all.filter(i => i.media === 'tv' && !up.has(i) && (i.status === 'watchlist' || (!ACTIVE(i.status) && pendingOpen(i).length))), i => pendExtra(i) + extra(i))
+    + sec('Demnächst', later, i => upBadge(up.get(i)) + extra(i));
   return h + (body || `<div class="empty">Deine Watchlist ist leer.<br>Tippe auf + und merk dir einen Titel.</div>`);
 }
 
@@ -1150,6 +1178,7 @@ async function acceptMovieNews(x) {
   try { base = fromDetails(await details('movie', x.tmdbId), 'movie'); }
   catch (err) { base = { media: 'movie', tmdbId: x.tmdbId, title: x.title, year: (x.date || '').slice(0, 4), poster: x.poster, genres: [], seasons: [], cast: [], providers: [] }; }
   const it = newItem(base, 'watchlist');
+  if (!it.release && x.date) it.release = x.date;
   if (src) { it.cat = src.cat; if (src.media === 'tv') it.partOf = src.id; else it.seqOf = src.id; }
   await save(it);
   const N = NEWS(); N.accepted.push(x.key); N.list = N.list.filter(y => y !== x);
