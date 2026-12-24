@@ -123,7 +123,7 @@ function fromDetails(d, media) {
   return {
     tmdbId: d.id, media,
     title: d.title || d.name, original: d.original_title || d.original_name,
-    year: (d.release_date || d.first_air_date || '').slice(0, 4), release: d.release_date || null,
+    year: (d.release_date || d.first_air_date || '').slice(0, 4), release: d.release_date || d.first_air_date || null,
     poster: d.poster_path || null, backdrop: d.backdrop_path || null,
     genres, overview: d.overview || '',
     runtime: media === 'movie' ? (d.runtime || null) : null,
@@ -1010,9 +1010,14 @@ function upcoming(i) {
       const d = info.map(x => x.date).filter(Boolean).sort()[0] || null;
       return { date: d, what: info.map(x => 'S' + x.n).join(', ') };
     }
-    if (i.status === 'watchlist' && (i.seasons || []).length && !(i.seasons || []).some(outSeason)) {
-      const d = (i.seasons || []).map(x => x.date).filter(Boolean).sort()[0] || null;
-      return { date: d, what: 'S1' };
+    if (i.status === 'watchlist') {
+      const ss = i.seasons || [];
+      const sd = ss.map(x => x.date).filter(Boolean).sort()[0] || null;
+      const notYet = ['Planned', 'In Production', 'Pilot'].includes(i.tvStatus) || (i.release && i.release > today()) || !ss.some(outSeason) || (!i.year && !ss.some(x => x.date));
+      if (notYet && !(sd && sd <= today())) {
+        const d = [sd, i.release].filter(x => x && x > today()).sort()[0] || null;
+        return { date: d, what: 'Start' };
+      }
     }
     return null;
   }
