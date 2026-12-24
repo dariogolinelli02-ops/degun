@@ -63,7 +63,7 @@ li small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 <main>
   <img class="logo" src="icons/logo.png" alt="ĐɆ₲Ʉ₦">
   <h1 id="t">Es Gschänk für dich</h1>
-  <p class="sub">Schöni Wiehnachte 2026</p>
+  <p class="sub">Schöni Weihnachten 2026</p>
   <div class="gift" id="gift" role="button" aria-label="Gschänk ufmache">
     <div class="box"><div class="rib"></div></div>
     <div class="lid"><div class="rib"></div><div class="bow"></div></div>
@@ -72,12 +72,12 @@ li small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 
   <div class="card" id="card">
     <div class="hi" id="hi">Hey du</div>
-    <p>Schöni Wiehnachte!</p>
+    <p>Schöni Weihnachten!</p>
     <p>Ich weiss ja, wie das bi dir lauft: Du schriibsch dini Serie und Animes immer i d Notize-App. Ziit für es Upgrade.</p>
     <p>Drum überchunnsch du das Jahr <b>ĐɆ₲Ʉ₦</b>: dini eigeti App für Film, Serie und Animes. Mit Bewertige, Watchlist, Meldige zu neue Staffle und emne Jahresrückblick, wo dir schwarz uf wiiss zeigt, wie vill Stunde vo dim Läbe du vor em Bildschirm verbracht häsch.</p>
     <p>Und kei Angscht: Du muesch nöd alles einzeln iitippe. Dini Notize chasch eifach kopiere und i d App iifüege, de Rescht macht sie.</p>
     <p>Ich ha sie sälber baut, also chasch mir s nächscht Mal eine blubbere.</p>
-    <p class="sig">Schöni Feschttäg<br>Dario</p>
+    <p class="sig">Frohi Festtäg<br>Dario</p>
   </div>
 
   <section class="steps" id="steps">
@@ -101,8 +101,8 @@ const P = {
 const key = (new URLSearchParams(location.search).get('f') || '').toLowerCase().trim();
 const who = P[key] || (key ? { name: key.charAt(0).toUpperCase() + key.slice(1), ps: '' } : null);
 if (who) {
-  document.title = `Es Gschänk für ${who.name}`;
-  document.getElementById('t').textContent = `Es Gschänk für ${who.name}`;
+  document.title = `Es Gschänk für de ${who.name}`;
+  document.getElementById('t').textContent = `Es Gschänk für de ${who.name}`;
   document.getElementById('hi').textContent = `Hey ${who.name}`;
 }
 
