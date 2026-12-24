@@ -451,12 +451,36 @@ function newItem(base, status) {
   }
   return it;
 }
+// Serie, deren Titel mit dem einer anderen Serie in der Liste beginnt, gefolgt von Nummer, Trennzeichen oder «Season/Part» (z.B. Steins;Gate 0)
+function findPrequel(it) {
+  const t = String(it.title || '').toLowerCase();
+  let best = null;
+  for (const s of items.values()) {
+    const b = String(s.title || '').toLowerCase().trim();
+    if (s.media !== 'tv' || s.id === it.id || !b || s.cat !== it.cat || !t.startsWith(b)) continue;
+    if (s.year && it.year && s.year > it.year) continue;
+    if (!/^(\s*[:\-–—]\s*\S|\s+(\d+|[ivx]+|season|part|final)\b)/.test(t.slice(b.length))) continue;
+    if (!best || s.title.length > best.title.length) best = s;
+  }
+  return best;
+}
+// seqOf undefined = noch nie verknüpft, null = von Hand auf «Keine» gesetzt
+async function linkSequels() {
+  let n = 0;
+  for (const it of items.values()) {
+    if (it.media !== 'tv' || it.seqOf !== undefined) continue;
+    const p = findPrequel(it);
+    if (p) { it.seqOf = p.id; await DB.put('items', it); n++; }
+  }
+  return n;
+}
 async function addWithStatus(base, status, after) {
   const it = newItem(base, status);
   const done = async x => {
     await save(x);
     if (x.media === 'movie') syncCollections().catch(() => {});
-    const link = x.partOf && items.get(x.partOf);
+    if (x.media === 'tv' && await linkSequels()) renderView();
+    const link = items.get(x.partOf || x.seqOf);
     toast(link ? `Hinzugefügt und mit «${link.title}» verknüpft` : `${STATUS[x.status]}: ${x.title}`);
     after && after(x);
   };
@@ -656,6 +680,7 @@ function detailHtml(it, inList) {
   const parent = it.partOf && items.get(it.partOf);
   const prev = it.seqOf && items.get(it.seqOf);
   const films = it.media === 'tv' ? [...items.values()].filter(x => x.partOf === it.id) : [];
+  const sequels = it.media === 'tv' && inList ? [...items.values()].filter(x => x.media === 'tv' && x.seqOf === it.id).sort((a, b) => String(a.year).localeCompare(String(b.year))) : [];
   const provs = (it.providers || []).map(p => `<span class="badge ${isActive(p) ? 'ok' : ''}">${esc(p)}</span>`).join('') || '<span class="fine">Keine Streaming-Angaben für die Schweiz</span>';
   const miss = inList ? missing(it) : [];
   const L = (k, t) => `<div class="lbl ${miss.includes(k) ? 'miss' : ''}">${t}${miss.includes(k) ? ' · fehlt' : ''}</div>`;
@@ -726,6 +751,11 @@ function detailHtml(it, inList) {
       h += `<div class="block"><h4>Gehört zu Serie</h4><select id="po"><option value="">Keine</option>
         ${series.map(s => `<option value="${esc(s.id)}" ${it.partOf === s.id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></div>`;
     }
+    if (it.media === 'tv') {
+      const series = [...items.values()].filter(x => x.media === 'tv' && x.id !== it.id).sort((a, b) => a.title.localeCompare(b.title));
+      h += `<div class="block"><h4>Fortsetzung von</h4><select id="so"><option value="">Keine</option>
+        ${series.map(s => `<option value="${esc(s.id)}" ${it.seqOf === s.id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></div>`;
+    }
     h += `<div class="block">${H('persons', 'Mit wem')}<div class="chips">${personChips(it.persons)}</div>
       ${L('tags', 'Wo')}<div class="chips">
       ${allTags().map(t => `<button class="chip ${it.tags.includes(t) ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}
@@ -739,6 +769,7 @@ function detailHtml(it, inList) {
   const fsug = it.media === 'tv' && inList ? NEWS().list.filter(x => x.type === 'movie' && x.fromId === it.id && !items.has(`movie:${x.tmdbId}`)) : [];
   if (fsug.length) h += `<div class="block"><h4>Filme zur Serie</h4>${fsug.map(x => `<div class="fsug">${poster(x.poster, 'w154')}<div class="t"><b>${esc(x.title)}</b><div class="fine">${x.date ? (x.date > today() ? 'Erscheint ' + fmtDate(x.date) : 'Erschienen ' + x.date.slice(0, 4)) : 'Datum offen'}</div>
     <div class="row2"><button class="btn small pri" data-facc="${esc(x.key)}">Will ich schauen</button><button class="btn small" data-frej="${esc(x.key)}">Ablehnen</button></div></div></div>`).join('')}</div>`;
+  if (sequels.length) h += `<div class="block"><h4>Fortsetzungen</h4><div class="films">${sequels.map(f => `<button data-open="${esc(f.id)}">${poster(f.poster, 'w185')}<div>${esc(f.title)}</div>${scoreHtml(f.rating, 16)}</button>`).join('')}</div></div>`;
   if (films.length) h += `<div class="block"><h4>Filme</h4><div class="films">${films.map(f => `<button data-open="${esc(f.id)}">${poster(f.poster, 'w185')}<div>${esc(f.title)}</div>${scoreHtml(f.rating, 16)}</button>`).join('')}</div></div>`;
   if (it.overview) h += `<div class="block"><h4>Handlung</h4><div class="overview">${esc(it.overview)}</div></div>`;
   if (it.cast?.length) h += `<div class="block"><h4>Besetzung</h4><div class="cast">${it.cast.map(c => `<div>${c.p ? `<img loading="lazy" src="${IMG}w185${esc(c.p)}" alt="">` : '<div class="ph"></div>'}<b>${esc(c.n)}</b><div class="fine">${esc(c.c || '')}</div></div>`).join('')}</div></div>`;
@@ -864,6 +895,7 @@ function bindDetail(el, it, render) {
     await save(it); render();
     if (v >= tot && v > before && wasPending && it.status === 'seen') seasonDonePrompt(it, n);
   }));
+  on('#so', 'change', async e => { it.seqOf = e.target.value || null; await save(it); render(); });
   on('#po', 'change', async e => { it.partOf = e.target.value || null; await save(it); render(); });
   on('#wh', 'change', async e => { it.where = e.target.value.trim(); await save(it); });
   on('#nt', 'change', async e => { it.note = e.target.value; await save(it); });
@@ -913,7 +945,7 @@ function openSearch() {
 
 /* ========= Listen ========= */
 function rowHtml(it, extra = '') {
-  const parent = it.partOf && items.get(it.partOf);
+  const parent = items.get(it.partOf || it.seqOf);
   const sub = [it.year, typeLabel(it), it.status === 'seen' ? (it.date ? fmtDate(it.date) : 'Datum unbekannt') : ''].filter(Boolean).join(' · ');
   const pr = it.status !== 'watchlist' ? progress(it) : null;
   const inc = missing(it).length > 0;
@@ -2061,6 +2093,7 @@ $('#addBtn').onclick = openSearch;
       for (const it of items.values()) if (it.media === 'tv' && it.prevDate === undefined && it.date) { it.prevDate = it.date; await DB.put('items', it); }
       S.prevDate1 = Date.now(); await saveSettings();
     }
+    await linkSequels();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { toast('Speicher konnte nicht geöffnet werden'); }
   try { const vw = localStorage.getItem('degun-view'); if (vw) ui.seen.view = vw; } catch (e) {}
