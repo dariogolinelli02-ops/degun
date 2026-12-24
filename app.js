@@ -2198,7 +2198,9 @@ function openInstallHint() {
   try { const vw = localStorage.getItem('degun-view'); if (vw) ui.seen.view = vw; } catch (e) {}
   setTab('seen');
   updateBell();
-  if (!S.onboarded && !items.size) {
+  // Zum Testen: …/degun/?welcome zeigt den Willkommensbildschirm erneut (Daten bleiben)
+  if (/[?&]welcome\b/.test(location.search)) { history.replaceState(null, '', location.pathname); setTimeout(openWelcome, 2200); }
+  else if (!S.onboarded && !items.size) {
     const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
     let br = false; try { br = sessionStorage.getItem('degun-browser') === '1'; } catch (e) {}
     setTimeout(() => (iOS && !isStandalone() && !br ? openInstallHint() : openWelcome()), 2200);
