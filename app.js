@@ -523,14 +523,18 @@ async function findGroup(tvId, regular) {
   const cands = (r.results || []).filter(g => g.type === 6 && /season|staffel/i.test(g.name));
   for (const c of cands) {
     const d = await tmdb(`/tv/episode_group/${c.id}`);
-    const gs = (d.groups || []).filter(x => x.episodes?.length && x.episodes.every(e => e.season_number > 0)).sort((a, b) => a.order - b.order);
+    const all = (d.groups || []).sort((a, b) => a.order - b.order);
+    const gs = all.filter(x => x.episodes?.length && x.episodes.every(e => e.season_number > 0));
+    // leere Gruppen am Ende = angekündigte Staffeln ohne Folgen
+    const lastOrder = gs.length ? gs[gs.length - 1].order : -1;
+    const soon = all.filter(x => !x.episodes?.length && x.order > lastOrder && !/special|ova|movie|film/i.test(x.name || ''));
     if (gs.length > regular) return {
-      id: c.id,
-      seasons: gs.map((x, i) => {
+      id: c.id, v2: true,
+      seasons: [...gs.map((x, i) => {
         const eps = [...x.episodes].sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
         const dates = eps.map(e => e.air_date).filter(Boolean).sort();
         return { n: i + 1, eps: eps.length, date: dates[0] || null, cover: toRanges(eps) };
-      })
+      }), ...soon.map((x, i) => ({ n: gs.length + i + 1, eps: 0, date: null, cover: [] }))]
     };
   }
   return null;
@@ -546,7 +550,7 @@ function applyGroups(it) {
   if (it.rawLastEp) {
     lastEp = locateEp(it, it.rawLastEp.s, it.rawLastEp.e);
     if (!lastEp) { // neuere Folgen, die die Gruppe noch nicht kennt: an die letzte Staffel hängen
-      const L = seasons[seasons.length - 1];
+      const L = seasons.find(x => !x.eps) || seasons[seasons.length - 1];
       const maxCov = Math.max(0, ...it.eg.seasons.flatMap(s => s.cover.filter(c => c[0] === it.rawLastEp.s).map(c => c[2])));
       L.eps += Math.max(0, it.rawLastEp.e - maxCov);
       lastEp = { s: L.n, e: L.eps };
@@ -554,7 +558,12 @@ function applyGroups(it) {
   }
   it.seasons = seasons;
   it.lastEp = lastEp;
-  if (it.rawNextEp) { const l = it.rawNextEp.e ? locateEp(it, it.rawNextEp.s, it.rawNextEp.e) : null; it.nextEp = { s: l ? l.s : (lastEp ? lastEp.s : seasons.length), date: it.rawNextEp.date }; }
+  if (it.rawNextEp) {
+    const l = it.rawNextEp.e ? locateEp(it, it.rawNextEp.s, it.rawNextEp.e) : null;
+    const soon = seasons.find(x => !x.eps);
+    if (!l && soon && !soon.date) soon.date = it.rawNextEp.date || null;
+    it.nextEp = { s: l ? l.s : soon ? soon.n : (lastEp ? lastEp.s : seasons.length), date: it.rawNextEp.date };
+  }
 }
 // Bisherige Folgenstände (TMDB-Nummerierung) in echte Staffeln umrechnen
 function migrateToGroups(it) {
@@ -575,7 +584,7 @@ function migrateToGroups(it) {
 async function hydrate(it, fresh) {
   Object.assign(it, fresh, { rawSeasons: fresh.seasons, rawLastEp: fresh.lastEp, rawNextEp: fresh.nextEp });
   if (it.media !== 'tv') return it;
-  if (!it.egAt || Date.now() - it.egAt > 20 * 3600e3) {
+  if (!it.egAt || Date.now() - it.egAt > 20 * 3600e3 || (it.eg && !it.eg.v2)) {
     try {
       const eg = fresh.seasons.length <= 2 ? await findGroup(it.tmdbId, fresh.seasons.length) : null;
       it.egAt = Date.now();
