@@ -56,6 +56,9 @@ li small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 .shr{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 4px;font-size:12px;line-height:16px}
 .go{display:block;text-align:center;text-decoration:none;color:#fff;font-weight:700;font-size:18px;padding:16px;border-radius:16px;background:linear-gradient(135deg,var(--or),#ff5200);box-shadow:0 10px 30px rgba(255,90,0,.4);margin:18px 0 8px}
 .fine{color:var(--mute);font-size:13px;text-align:center}
+.ic{width:20px;height:20px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.vh{margin:34px 0 12px}
+video{display:block;width:100%;aspect-ratio:9/16;border-radius:22px;border:1px solid var(--line);background:#05060b;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .spark{position:fixed;z-index:5;width:8px;height:8px;border-radius:50%;pointer-events:none}
 </style>
 </head>
@@ -84,14 +87,21 @@ li small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
   <section class="steps" id="steps">
     <h2>So holsch dir d App</h2>
     <ol>
-      <li><span><b>Siite in Safari öffne</b><small>Chunnsch vo WhatsApp? Tipp une rechts ufs Kompass-Symbol oder obe rechts uf ••• und denn uf «In Safari öffnen».</small></span></li>
+      <li><span><b>Siite in Safari öffne</b><small>Isch si i WhatsApp ufgange? Denn det uf «In Safari öffnen» tippe.</small></span></li>
       <li><span><b>Une uf «Zur App» tippe</b></span></li>
-      <li><span><b>Det uf Teile tippe</b> <span class="shr">⬆︎</span><small>Das Quadrat mit em Pfiil, une i de Mitti vo Safari.</small></span></li>
-      <li><span><b>«Zum Home-Bildschirm» wähle</b> und uf «Hinzufügen» tippe<small>Allefalls echli abescrolle, bis du de Iitrag gsehsch.</small></span></li>
+      <li><span><b>Une links i de Adressliischte ufs Menü tippe</b> <svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="9" rx="2.5"/><path d="M4 17h16M4 21h10"/></svg><small>Bi iOS 26 sind das di drü Pünktli ••• une rechts.</small></span></li>
+      <li><span><b>«Teilen» tippe</b> <span class="shr">⬆︎</span></span></li>
+      <li><span><b>«Zum Home-Bildschirm» wähle</b><small>Gsehsch es nöd? Zerscht uf «Mehr anzeigen» tippe oder abescrolle.</small></span></li>
+      <li><span><b>Obe rechts uf «Hinzufügen» tippe</b><small>«Als Web-App öffnen» aglah.</small></span></li>
       <li><span><b>App uf em Home-Bildschirm öffne</b><small>Ab denn immer vo det starte, nöd us Safari.</small></span></li>
     </ol>
     <a class="go" href="./">Zur App ›</a>
     <p class="fine">Dini Date bliibed nur uf dim iPhone. Niemert anders gseht sie, au de Dario nöd.</p>
+    <h2 class="vh">D Aaleitig als Video</h2>
+    <video src="video/anleitung.mp4" poster="video/anleitung.jpg" controls playsinline muted loop preload="metadata"></video>
+    <h2 class="vh">Was d App alles cha</h2>
+    <video src="video/trailer.mp4" poster="video/trailer.jpg" controls playsinline preload="metadata"></video>
+    <p class="fine">Mit Ton luege. Lohnt sich.</p>
   </section>
 </main>
 <script>
@@ -107,6 +117,10 @@ if (who) {
   document.getElementById('hi').textContent = `Hey ${who.name}`;
 }
 
+
+// Nur ein Video aufs Mal
+const vids = [...document.querySelectorAll('video')];
+vids.forEach(v => v.addEventListener('play', () => vids.forEach(o => o !== v && o.pause())));
 
 // Schnee
 const cv = document.getElementById('snow'), cx = cv.getContext('2d');

@@ -2164,7 +2164,8 @@ function openInstallHint() {
   ov.className = 'onb';
   ov.innerHTML = `<div class="onbin"><div class="onbc"><img class="onblogo" src="icons/logo.png" alt=""><h2>Zuerst installieren</h2>
     <p>Damit ĐɆ₲Ʉ₦ wie eine echte App funktioniert und deine Daten sicher bleiben, füge sie zum Home-Bildschirm hinzu:</p>
-    <ol class="onbsteps"><li>Tippe unten auf <b>Teilen</b> <span class="shr">⬆︎</span></li><li>Wähle <b>Zum Home-Bildschirm</b></li><li>Tippe auf <b>Hinzufügen</b> und öffne die App dort</li></ol>
+    <ol class="onbsteps"><li>Tippe unten links in der Adressleiste auf das <b>Menü</b> <svg class="mic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="9" rx="2.5"/><path d="M4 17h16M4 21h10"/></svg></li><li>Tippe auf <b>Teilen</b> <span class="shr">⬆︎</span></li><li>Wähle <b>Zum Home-Bildschirm</b>, allenfalls zuerst «Mehr anzeigen»</li><li>Tippe auf <b>Hinzufügen</b> und öffne die App dort</li></ol>
+    <p class="fine">Mit iOS 26 findest du «Teilen» unten rechts hinter den drei Punkten •••.</p>
     <p class="fine">Was du hier im Browser einträgst, ist in der installierten App nicht dabei.</p></div>
     <div class="onbbtns"><button class="btn" data-ianyway>Trotzdem im Browser nutzen</button></div></div>`;
   document.body.appendChild(ov);
