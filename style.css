@@ -493,7 +493,7 @@ html[data-look=fruehling]{--l1:rgba(255,110,165,.42);--l2:rgba(60,190,110,.4);--
 html[data-look=sommer]{--l1:rgba(255,120,40,.5);--l2:rgba(20,140,220,.5);--l3:rgba(255,70,110,.4);--l4:rgba(255,170,60,.24);--lb:#0a0910}
 html[data-look=herbst]{--l1:rgba(240,120,30,.46);--l2:rgba(160,45,25,.5);--l3:rgba(255,175,60,.26);--l4:rgba(190,80,25,.26);--lb:#0d0907}
 .lk-strip{position:relative;height:38px;margin:2px 0 6px;pointer-events:none;overflow:visible}
-.lk-tab{position:absolute;left:-10px;right:-10px;top:-22px;height:36px;pointer-events:none;z-index:1}
+.lk-tab{position:absolute;left:-1px;top:-41px;height:74px;pointer-events:none;z-index:1}
 .top{position:relative}.lk-hat{position:absolute;pointer-events:none;line-height:0;--ly:calc(var(--st) + 21px)}.lk-hat.lk-weihnachten{left:5px;top:calc(var(--ly) - 15px);transform:rotate(-20deg)}
 .lk-p{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}.lk-p.front{z-index:19}.lk-p.front i{scale:.7}
 .lk-p i{position:absolute;top:-24px;display:block;animation:lkf linear infinite;will-change:transform}.lk-p i.up{animation-name:lku}
