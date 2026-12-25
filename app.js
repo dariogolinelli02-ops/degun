@@ -1945,6 +1945,9 @@ function renderSettings() {
     <div class="chips">${S.services.map(s => `<button class="chip ${S.active.includes(s) ? 'on' : ''}" data-svc="${esc(s)}" style="${S.active.includes(s) ? 'background:rgba(51,209,122,.2);border-color:var(--green);color:#bff5d6' : ''}">${esc(s)}</button>`).join('')}
     <button class="chip add" data-newsvc>+ Dienst</button></div></div>
 
+    ${window.degunLooks ? `<div class="block"><h4>Saison-Looks</h4><div class="fine" style="margin-bottom:8px">Die App schmückt sich nach Jahreszeit und Feiertagen.${degunLooks.current() ? ` Aktuell: ${esc(degunLooks.current())}.` : ''}</div>
+    <div class="seg"><button data-looks="1" class="${degunLooks.isOn() ? 'on' : ''}">Ein</button><button data-looks="0" class="${degunLooks.isOn() ? '' : 'on'}">Aus</button></div></div>` : ''}
+
     <div class="block"><h4>Personen</h4>${S.persons.map(p => `<div class="set-item"><span>${esc(p)}</span><button class="btn small danger" data-delperson="${esc(p)}">Entfernen</button></div>`).join('')}
     <button class="btn small" data-addperson style="margin-top:8px">+ Person</button></div>
 
@@ -2117,6 +2120,7 @@ $('#view').addEventListener('click', async e => {
   } else if ('filter' in d) openFilter();
   else if (d.wtag !== undefined) { ui.watch.tag = ui.watch.tag === d.wtag ? '' : d.wtag; renderView(); }
   else if ('avail' in d) { ui.watch.avail = !ui.watch.avail; renderView(); }
+  else if (d.looks) { degunLooks.set(d.looks === '1'); renderView(); }
   else if ('backup' in d) exportBackup();
   else if ('import' in d) $('#imf').click();
   else if (d.svc) {

@@ -483,3 +483,32 @@ button.bar-row{width:100%;background:none;border:0;padding:3px 0;color:inherit;f
 .early{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,122,26,.12);border:1px solid rgba(255,122,26,.5);font-size:13px;line-height:1.35}
 .early .chip{display:block;width:100%;margin-top:8px;border-color:rgba(255,122,26,.6);color:var(--or2)}
 .ew{font-style:normal;color:var(--or2)}
+
+/* === Saison-Looks === */
+html[data-look] .fx{background:radial-gradient(75% 38% at 10% 0%,var(--l1),transparent 72%),radial-gradient(80% 42% at 100% 100%,var(--l2),transparent 72%),radial-gradient(60% 30% at 95% 12%,var(--l3),transparent 72%),radial-gradient(60% 30% at 0% 70%,var(--l4),transparent 72%),var(--lb)}
+html[data-look=weihnachten]{--l1:rgba(255,95,30,.42);--l2:rgba(30,130,80,.42);--l3:rgba(220,40,50,.34);--l4:rgba(58,134,255,.2);--lb:#080a10}
+html[data-look=silvester]{--l1:rgba(255,180,50,.4);--l2:rgba(120,70,255,.42);--l3:rgba(130,80,255,.34);--l4:rgba(255,170,50,.2);--lb:#0a0813}
+html[data-look=winter]{--l1:rgba(90,185,255,.42);--l2:rgba(60,140,255,.5);--l3:rgba(180,225,255,.26);--l4:rgba(70,160,255,.24);--lb:#060b14}
+html[data-look=fruehling]{--l1:rgba(255,110,165,.42);--l2:rgba(60,190,110,.4);--l3:rgba(255,170,205,.28);--l4:rgba(110,205,120,.22);--lb:#0c0a11}
+html[data-look=sommer]{--l1:rgba(255,120,40,.5);--l2:rgba(20,140,220,.5);--l3:rgba(255,70,110,.4);--l4:rgba(255,170,60,.24);--lb:#0a0910}
+html[data-look=herbst]{--l1:rgba(240,120,30,.46);--l2:rgba(160,45,25,.5);--l3:rgba(255,175,60,.26);--l4:rgba(190,80,25,.26);--lb:#0d0907}
+.lk-strip{position:relative;height:38px;margin:2px 0 6px;pointer-events:none;overflow:visible}
+.lk-tab{position:absolute;left:-10px;right:-10px;top:-22px;height:36px;pointer-events:none;z-index:1}
+.top{position:relative}.lk-hat{position:absolute;pointer-events:none;line-height:0;--ly:calc(var(--st) + 21px)}.lk-hat.lk-weihnachten{left:5px;top:calc(var(--ly) - 15px);transform:rotate(-20deg)}
+.lk-p{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}.lk-p.front{z-index:19}.lk-p.front i{scale:.7}
+.lk-p i{position:absolute;top:-24px;display:block;animation:lkf linear infinite;will-change:transform}.lk-p i.up{animation-name:lku}
+.lk-fire{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.8}
+@keyframes lkf{to{transform:translate3d(var(--dx),calc(100vh + 48px),0) rotate(var(--rot))}}
+@keyframes lku{from{transform:translate3d(0,calc(100vh + 48px),0)}to{transform:translate3d(var(--dx),0,0)}}
+.tw{animation:lkt 3s ease-in-out infinite}@keyframes lkt{50%{opacity:.45}}
+.fw{position:absolute;stroke:none;animation:lkw 4s ease-out infinite;will-change:transform,opacity}@keyframes lkw{0%{transform:scale(.1);opacity:0}25%{transform:scale(1);opacity:1}60%{opacity:.7}100%{transform:scale(1.08);opacity:0}}
+.wv{animation:lkv 6s linear infinite}@keyframes lkv{to{transform:translateX(-24px)}}
+
+html[data-look=halloween]{--l1:rgba(130,60,220,.46);--l2:rgba(240,110,20,.46);--l3:rgba(255,130,30,.3);--l4:rgba(90,200,80,.16);--lb:#0a0711}
+html[data-look=august]{--l1:rgba(230,30,40,.5);--l2:rgba(230,40,30,.42);--l3:rgba(255,160,60,.3);--l4:rgba(60,110,210,.26);--lb:#0c0709}
+html[data-look=ostern]{--l1:rgba(255,205,90,.36);--l2:rgba(95,205,125,.4);--l3:rgba(175,140,255,.4);--l4:rgba(255,140,185,.26);--lb:#0b0a12}
+.lk-hat.lk-halloween{left:3px;top:calc(var(--ly) - 19px);transform:rotate(-16deg)}.lk-hat.lk-ostern{left:22px;top:calc(var(--ly) - 25px);transform:scale(.8)}.lk-ostern{z-index:-1}
+
+/* Lichtschleier sichtbar machen: der Hintergrund liegt auf html, nicht mehr als Fläche darüber */
+html{background:var(--lb,var(--bg))}body{background:transparent}
+html[data-look] body{padding-bottom:calc(var(--tabh) + var(--sb) + 50px)}
