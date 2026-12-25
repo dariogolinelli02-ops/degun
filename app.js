@@ -59,9 +59,10 @@ async function save(it) {
   it.updated = Date.now();
   items.set(it.id, it);
   await DB.put('items', it);
+  updateBell();
   renderView();
 }
-async function remove(id) { items.delete(id); await DB.del('items', id); renderView(); }
+async function remove(id) { items.delete(id); await DB.del('items', id); updateBell(); renderView(); }
 
 /* ========= Datumsfeld (iOS) =========
    Solange die Datumsauswahl offen ist, wird nichts neu aufgebaut, sonst springt
@@ -1140,7 +1141,20 @@ async function pool(arr, n, fn) {
   let i = 0;
   await Promise.all(Array.from({ length: n }, async () => { while (i < arr.length) { const x = arr[i++]; try { await fn(x); } catch (e) {} } }));
 }
+/* Watchlist: merken, auf welchen Diensten ein Titel läuft, und neue eigene Abos melden.
+   provSeen = { Dienst: zuletzt gesehen am }. Der erste Abgleich ist still. Verschwindet ein Dienst
+   nur kurz aus den TMDB-Daten (unter 14 Tagen), gibt es keine zweite Meldung. */
+function newStreams(it) {
+  const old = it.provSeen, now = Date.now(), out = [];
+  const list = (it.providers || []).filter(p => !/channel/i.test(p)); // «… Amazon Channel» ist ein eigenes Abo
+  if (old) for (const p of list) if (isActive(p) && !(old[p] && now - old[p] < 14 * 864e5)) out.push(p);
+  it.provSeen = { ...(old || {}), ...Object.fromEntries(list.map(p => [p, now])) };
+  return it.status === 'watchlist' && !(it.where && isActive(it.where)) ? out : [];
+}
+// Streaming-Meldungen verfallen, wenn der Titel nicht mehr auf der Watchlist ist
+function purgeStreams() { const N = NEWS(); N.list = N.list.filter(x => x.type !== 'stream' || items.get(x.itemId)?.status === 'watchlist'); }
 function updateBell() {
+  purgeStreams();
   const n = NEWS().list.length, c = $('#bellN');
   c.textContent = n > 99 ? '99+' : n;
   c.hidden = !n;
@@ -1168,15 +1182,24 @@ async function checkNews(manual) {
   if (!N.since) N.since = today();
   N.list = N.list.filter(x => !(x.type === 'movie' && items.has(`movie:${x.tmdbId}`)));
   const known = new Set([...N.list.map(x => x.key), ...N.dismissed.map(x => x.key), ...N.accepted]);
-  const targets = [...items.values()].filter(i => i.status === 'seen' || ACTIVE(i.status));
+  const targets = [...items.values()]; // auch die Watchlist: Streaming und Startdaten aktuell halten
   const cols = new Map(), found = [];
   // Nicht erreichbar zählt als Fehler, ein auf TMDB gelöschter Titel (404) nicht
   let reached = 0, fails = 0;
   const net = p => p.then(r => { reached++; return r; }, e => { if (e.message === 'http 404') reached++; else fails++; throw e; });
   await pool(targets, 4, async it => {
     const fresh = fromDetails(await net(details(it.media, it.tmdbId)), it.media);
+    if (items.get(it.id) !== it) return; // inzwischen gelöscht
     await hydrate(it, fresh);
+    if (items.get(it.id) !== it) return;
+    const streams = newStreams(it);
     await DB.put('items', it);
+    if (streams.length) {
+      const key = `p:${it.id}`;
+      N.list = N.list.filter(x => x.key !== key);
+      found.push({ key, type: 'stream', itemId: it.id, on: streams, title: it.title, poster: it.poster, backlog: false, released: true });
+    }
+    if (it.status === 'watchlist') return;
     if (it.media === 'tv' && !it.dropped) {
       let base = false;
       for (const n of it.seasonsSeen || []) if ((it.epsSeen || {})[n] == null && (it.seasons || []).some(x => x.n === n)) { markEps(it, n); base = true; }
@@ -1236,7 +1259,7 @@ async function checkNews(manual) {
   else if (manual && fails && !found.length) toast('Nicht alle Titel konnten geprüft werden. Bitte später nochmals versuchen.');
   else if (manual) toast(found.length ? `${found.length} Neuigkeit${found.length > 1 ? 'en' : ''} gefunden` : 'Nichts Neues gefunden');
 }
-const newsLabel = x => x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title;
+const newsLabel = x => x.type === 'stream' ? `${x.title}: neu auf ${x.on.join(', ')}` : x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title;
 const dismissEntry = x => ({ key: x.key, label: newsLabel(x), group: x.type === 'movie' ? (items.get(x.fromId)?.title || x.title) : x.title, poster: x.poster || null, when: Date.now() });
 function rejectNews(x) { const N = NEWS(); N.dismissed.push(dismissEntry(x)); N.list = N.list.filter(y => y !== x); }
 async function acceptMovieNews(x) {
@@ -1257,6 +1280,9 @@ function fixSeasonNews(x) {
   if (ss && outSeason(ss)) { x.released = true; x.backlog = !ss.date || ss.date < (NEWS().since || today()); }
 }
 function newsCard(x) {
+  if (x.type === 'stream') return `<div class="ncard">${poster(x.poster, 'w154')}<div class="t"><b>${esc(x.title)}</b>
+    <span class="badge ok">Jetzt auf ${esc(x.on.join(' und '))}</span><div class="fine">Von deiner Watchlist</div>
+    <div class="row2" style="margin-top:8px"><button class="btn small pri" data-nopen="${esc(x.key)}">Ansehen</button><button class="btn small" data-nok="${esc(x.key)}">OK</button></div></div></div>`;
   const soon = !x.released && (!x.date || x.date > today());
   const when = x.released ? (x.backlog && !x.date ? 'Schon erschienen' : 'Jetzt verfügbar') : x.date ? (soon ? `Angekündigt: ${fmtDate(x.date)}` : (x.backlog ? `Erschienen ${x.date.slice(0, 4)}` : `Jetzt verfügbar seit ${fmtDate(x.date)}`)) : 'Angekündigt, Datum offen';
   const head = x.type === 'season' ? `${esc(x.title)}: Staffel ${x.n}` : x.type === 'episodes' ? `${esc(x.title)}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''} in Staffel ${x.n}` : esc(x.title);
@@ -1271,6 +1297,7 @@ function newsCard(x) {
 function openNews() {
   const el = openSheet('');
   const render = () => {
+    purgeStreams();
     const N = NEWS();
     N.list.forEach(fixSeasonNews);
     const fresh = N.list.filter(x => !x.backlog), back = N.list.filter(x => x.backlog);
@@ -1280,7 +1307,7 @@ function openNews() {
       ${fresh.length ? `<h2 class="sec">Neu <small>${fresh.length}</small></h2>${fresh.map(newsCard).join('')}` : ''}
       ${back.length ? `<h2 class="sec">Schon erschienen, noch nicht gesehen <small>${back.length}</small></h2>
         <button class="btn small" data-rejall style="margin-bottom:8px">Alle in diesem Block ablehnen</button>${back.map(newsCard).join('')}` : ''}
-      ${!N.list.length ? `<div class="empty">${checking ? 'Prüfe deine Titel auf TMDB…' : 'Nichts Neues. Sobald eine Staffel oder Fortsetzung zu deinen Titeln erscheint, siehst du sie hier.'}</div>` : ''}</div>`;
+      ${!N.list.length ? `<div class="empty">${checking ? 'Prüfe deine Titel auf TMDB…' : 'Nichts Neues. Sobald eine Staffel oder Fortsetzung erscheint oder ein Titel deiner Watchlist auf einem deiner Abos startet, siehst du es hier.'}</div>` : ''}</div>`;
   };
   el._news = render;
   render();
@@ -1289,7 +1316,11 @@ function openNews() {
     if (!b) return;
     const N = NEWS();
     if ('check' in b.dataset) { b.textContent = 'Aktualisiere…'; await checkNews(true); render(); return; }
-    if ('rejall' in b.dataset) {
+    if (b.dataset.nopen || b.dataset.nok) {
+      const x = N.list.find(y => y.key === (b.dataset.nopen || b.dataset.nok)); if (!x) return;
+      N.list = N.list.filter(y => y !== x);
+      if (b.dataset.nopen) openDetail(x.itemId);
+    } else if ('rejall' in b.dataset) {
       const back = N.list.filter(x => x.backlog);
       if (!confirm(`${back.length} Einträge ablehnen?`)) return;
       N.dismissed.push(...back.map(dismissEntry));
