@@ -705,20 +705,20 @@ function specialsHtml(it) {
   const eps = it.spEps || [], n = eps.length || it.spCount || 0;
   if (it.media !== 'tv' || (!n && !it.spOn)) return '';
   const open = spView === it.id, seen = it.spSeen || [], skip = it.spSkip || [], st = spStat(it), can = it.status !== 'watchlist';
-  const info = it.spOn ? `${st.seen} von ${st.total}` : st.seen ? `${st.seen} gesehen` : '';
+  const info = it.spOn ? (can ? `${st.seen} von ${st.total}` : `${st.total} ausgewählt`) : st.seen ? `${st.seen} gesehen` : '';
   let h = `<div class="block sp"><button class="sphead" data-spopen aria-expanded="${open}"><h4>Specials</h4><span class="spn">${n}</span><span class="spi">${info}</span><span class="chev">${open ? '⌃' : '⌄'}</span></button>`;
   if (open) {
     if (!it.spEps) h += `<div class="fine" style="margin-top:8px">${spErr === it.id ? 'Die Specials konnten nicht geladen werden. Prüfe die Internetverbindung und öffne den Block nochmals.' : 'Lade Specials…'}</div>`;
     else {
       h += `<label class="check"><input type="checkbox" id="spon" ${it.spOn ? 'checked' : ''}> Zählen zum Fortschritt, Glocke meldet neue</label>`;
-      if (it.spOn && can) {
+      if (it.spOn) {
         const o = eps.some(e => spOut(e) && !seen.includes(e.id) && !skip.includes(e.id));
         if (o || skip.length) h += `<div class="row2" style="margin:0 0 8px">${o ? '<button class="btn small" data-spnone>Alle offenen weglassen</button>' : ''}${skip.length ? '<button class="btn small" data-spall>Wieder alle zählen</button>' : ''}</div>`;
       }
       h += eps.map(e => {
         const on = seen.includes(e.id), out = spOut(e) || !e.d, sk = it.spOn && skip.includes(e.id) && !on;
         const sub = [e.d ? (spOut(e) ? fmtDate(e.d) : 'ab ' + fmtDate(e.d)) : 'Datum offen', e.r ? e.r + ' min' : '', sk ? 'zählt nicht' : ''].filter(Boolean).join(' · ');
-        return `<div class="sprow ${on ? 'on' : ''} ${sk ? 'skip' : ''}"><button class="spm" ${can && (out || on) ? `data-spsee="${e.id}"` : 'disabled'}>${can ? `<i class="spc ${out || on ? '' : 'no'}">${on ? '✓' : ''}</i>` : ''}<span><b>${esc(e.n)}</b><small>${esc(sub)}</small></span></button>${it.spOn && can && !on && spOut(e) ? `<button class="spk" data-spskip="${e.id}">${sk ? 'Zählen' : 'Weglassen'}</button>` : ''}</div>`;
+        return `<div class="sprow ${on ? 'on' : ''} ${sk ? 'skip' : ''}"><button class="spm" ${can && (out || on) ? `data-spsee="${e.id}"` : 'disabled'}>${can ? `<i class="spc ${out || on ? '' : 'no'}">${on ? '✓' : ''}</i>` : ''}<span><b>${esc(e.n)}</b><small>${esc(sub)}</small></span></button>${it.spOn && !on && spOut(e) ? `<button class="spk" data-spskip="${e.id}">${sk ? 'Zählen' : 'Weglassen'}</button>` : ''}</div>`;
       }).join('');
     }
   }
