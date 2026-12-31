@@ -281,6 +281,7 @@ function togglePerson(list, p) {
 }
 const LABEL = { seen: 'Als gesehen speichern', watching: 'Als «Am Schauen» speichern', paused: 'Als «Unterbrochen» speichern' };
 function editForm(it, target, onDone) {
+  const seenOnly = o => Object.fromEntries(Object.entries(o || {}).filter(([n]) => (it.seasonsSeen || []).includes(+n)));
   const d = {
     cat: it.cat || (it.animeGuess ? 'anime' : 'normal'),
     rating: it.rating ?? 7,
@@ -289,22 +290,26 @@ function editForm(it, target, onDone) {
     seasonsNone: !!it.seasonsNone,
     persons: [...(it.persons || [])],
     tags: [...(it.tags || [])],
-    eps: { ...(it.epsSeen || {}) },
+    eps: seenOnly(it.epsSeen),
     epsConfirmed: true,
-    sRatings: { ...(it.sRatings || {}) },
-    sDates: { ...(it.sDates || {}) },
+    sRatings: seenOnly(it.sRatings),
+    sDates: seenOnly(it.sDates),
     rewatch: it.rewatch === true ? true : (it.status === 'seen' && typeof it.rewatch === 'boolean' ? it.rewatch : undefined)
   };
+  // Weggenommene Staffeln verlieren Note, Datum und Folgenstand schon im Formular
+  let prev = it.prevDate;
+  const wipe = n => { if (n in d.sRatings || n in d.sDates) prev = null; for (const k of ['eps', 'sRatings', 'sDates']) delete d[k][n]; };
+  const base = () => Object.keys(seenOnly(it.sRatings)).some(n => d.seasonsSeen.includes(+n)) ? it.rating ?? 7 : 7;
   const el = openSheet('', { short: true });
   const pane = $('.pane', el);
   const soft = () => {
-    const probe = { ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...d.eps } };
+    const probe = { ...it, ...d, epsSeen: d.eps };
     const b = $('#fsave', pane); if (b) b.disabled = missing(probe, target).length > 0;
   };
   const draw = () => {
-    const probe = { ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...d.eps } };
+    const probe = { ...it, ...d, epsSeen: d.eps };
     const rsn = it.media === 'tv' ? rateSeasons(probe) : [];
-    for (const n of rsn) if (d.sRatings[n] == null) d.sRatings[n] = it.rating ?? 7;
+    for (const n of rsn) if (d.sRatings[n] == null) d.sRatings[n] = base();
     const miss = missing(probe, target);
     const L = (k, t) => `<div class="lbl ${miss.includes(k) ? 'miss' : ''}">${t}${miss.includes(k) ? ' · fehlt' : ''}</div>`;
     const y = pane.scrollTop;
@@ -325,7 +330,7 @@ function editForm(it, target, onDone) {
       if (rsn.length) h += `${L('sdate', 'Bewertung und Datum pro Staffel')}${rsn.map(n => `<div class="sform"><b>Staffel ${n}</b><div data-fsr="${n}">${ratingHtml(d.sRatings[n])}</div>
         <div class="row2"><input type="date" data-fsd="${n}" value="${esc(d.sDates[n] || '')}"><button class="chip ${d.sDates[n] === null ? 'on' : ''}" data-fsu="${n}" style="flex:none">Unbekannt</button></div>
         ${earlyHint(d.sDates[n], seasonRel(it, n), `data-fearly="${n}"`)}
-        ${it.prevDate ? `<button class="chip prevd" data-fprev="${n}">Früher eingetragen: ${fmtDate(it.prevDate)} · übernehmen</button>` : ''}
+        ${prev ? `<button class="chip prevd" data-fprev="${n}">Früher eingetragen: ${fmtDate(prev)} · übernehmen</button>` : ''}
         ${d.sDates[n] === undefined ? '<div class="fine" style="color:#ff8f9a;margin-top:4px">Datum wählen oder «Unbekannt»</div>' : ''}</div>`).join('')}`;
     }
     h += `${L('persons', 'Mit wem')}<div class="chips">${personChips(d.persons, 'fp')}</div>
@@ -349,28 +354,29 @@ function editForm(it, target, onDone) {
     const x = b.dataset;
     if (x.fcat) d.cat = x.fcat;
     else if ('funk' in x) d.date = d.date === null ? undefined : null;
-    else if (x.fs) { const n = +x.fs; d.seasonsSeen = d.seasonsSeen.includes(n) ? d.seasonsSeen.filter(v => v !== n) : [...d.seasonsSeen, n].sort((a, c) => a - c); d.seasonsNone = false; haptic(); }
-    else if ('fnone' in x) { d.seasonsNone = !d.seasonsNone; if (d.seasonsNone) d.seasonsSeen = []; }
+    else if (x.fs) { const n = +x.fs; wipe(n); d.seasonsSeen = d.seasonsSeen.includes(n) ? d.seasonsSeen.filter(v => v !== n) : [...d.seasonsSeen, n].sort((a, c) => a - c); d.seasonsNone = false; haptic(); }
+    else if ('fnone' in x) { d.seasonsNone = !d.seasonsNone; if (d.seasonsNone) { d.seasonsSeen.forEach(wipe); d.seasonsSeen = []; } }
     else if (x.fp) d.persons = togglePerson(d.persons, x.fp);
     else if (x.ft) d.tags = d.tags.includes(x.ft) ? d.tags.filter(v => v !== x.ft) : [...d.tags, x.ft];
     else if (x.frw) d.rewatch = x.frw === '1';
     else if (x.fsu) { const n = +x.fsu; d.sDates[n] = d.sDates[n] === null ? undefined : null; }
     else if (x.fearly) { const n = +x.fearly; if (n) d.sDates[n] = seasonRel(it, n); else d.date = it.release; haptic(); }
-    else if (x.fprev) { d.sDates[+x.fprev] = it.prevDate; }
+    else if (x.fprev) { d.sDates[+x.fprev] = prev; }
     else if ('newperson' in x) { const p = (prompt('Name der Person') || '').trim(); if (!p || p === 'Allein') return; if (!S.persons.includes(p)) { S.persons.push(p); await saveSettings(); } d.persons = togglePerson(d.persons.filter(v => v !== p), p); }
     else if ('newtag' in x) { const t = (prompt('Name des neuen Tags') || '').trim(); if (!t) return; if (!allTags().includes(t)) { S.tags.push(t); await saveSettings(); } if (!d.tags.includes(t)) d.tags.push(t); }
     else if (b.id === 'fsave') {
-      if (missing({ ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...d.eps } }, target).length) return;
+      if (missing({ ...it, ...d, epsSeen: d.eps }, target).length) return;
       const { eps, ...rest } = d;
       // Datum gewählt und sofort gespeichert: Hinweis war noch nicht zu sehen
       if (!$('.early', pane)) {
-        if (it.media === 'tv') { const n = rateSeasons({ ...it, ...d, epsSeen: { ...(it.epsSeen || {}), ...eps } }).find(k => isEarly(d.sDates[k], seasonRel(it, k))); if (n) earlyToast(d.sDates[n], seasonRel(it, n)); }
+        if (it.media === 'tv') { const n = rateSeasons({ ...it, ...d, epsSeen: eps }).find(k => isEarly(d.sDates[k], seasonRel(it, k))); if (n) earlyToast(d.sDates[n], seasonRel(it, n)); }
         else if (target === 'seen') earlyToast(d.date, it.release);
       }
-      const out = { ...rest, status: target, epsSeen: { ...(it.epsSeen || {}), ...eps } };
+      const out = { ...rest, status: target, epsSeen: eps };
       if (target !== 'seen' || it.media === 'tv') { delete out.rating; delete out.date; }
       if (target !== 'seen' && it.rewatch === undefined) out.rewatch = false;
       Object.assign(it, out);
+      if (it.media === 'tv') { it.prevDate = prev; dropStale(it); if (!Object.keys(it.sRatings).length && !it.seasonsSeen.length) { it.rating = null; it.date = null; } }
       syncAgg(it);
       if (target === 'seen') { const r = b.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top); }
       it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.kind === 'eps' || !it.seasonsSeen.includes(p.n));
@@ -397,6 +403,23 @@ function syncAgg(it) {
   if (rs.length) it.rating = Math.round(rs.reduce((a, b) => a + b, 0) / rs.length * 2) / 2;
   const ds = ns.map(n => (it.sDates || {})[n]);
   if (ds.length && ds.every(v => v !== undefined)) { const real = ds.filter(Boolean).sort(); it.date = real.length ? real[real.length - 1] : null; }
+}
+/* Note, Datum und Folgenstand von Staffeln löschen, die nicht (mehr) als gesehen markiert sind.
+   Beim nächsten Abhaken fragt die App dadurch neu, ohne alte Werte vorzuschlagen. */
+const STALE = ['seasonsSeen', 'seasonsNone', 'epsSeen', 'sRatings', 'sDates', 'rating', 'date', 'prevDate', 'pendingSeasons'];
+const staleSnap = it => Object.fromEntries(STALE.map(k => [k, it[k]]));
+function dropStale(it) {
+  if (it.media !== 'tv') return false;
+  let rated = false;
+  for (const k of ['sRatings', 'sDates', 'epsSeen']) {
+    const old = it[k] || {}, keep = Object.fromEntries(Object.entries(old).filter(([n]) => (it.seasonsSeen || []).includes(+n)));
+    if (Object.keys(keep).length === Object.keys(old).length) continue;
+    if (k !== 'epsSeen') rated = true;
+    it[k] = keep;
+  }
+  if (rated) it.prevDate = null;
+  if (rated && !Object.keys(it.sRatings || {}).length && !Object.keys(it.sDates || {}).length) { it.rating = null; it.date = null; }
+  return rated;
 }
 function seasonSheet(it, n, { todayDate = false } = {}) {
   let val = (it.sRatings || {})[n] ?? it.rating ?? 7;
@@ -908,12 +931,14 @@ function bindDetail(el, it, render) {
       const n = +b.dataset.season;
       const adding = !it.seasonsSeen.includes(n);
       const wasPending = (it.pendingSeasons || []).some(p => p.n === n);
+      const snap = staleSnap(it);
+      if (adding) { dropStale(it); $('#toast').hidden = true; } // Reste von früher nicht übernehmen
       it.seasonsSeen = adding ? [...it.seasonsSeen, n].sort((a, c) => a - c) : it.seasonsSeen.filter(x => x !== n);
+      const gone = !adding && dropStale(it);
       if (adding) { it.seasonsNone = false; it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.n !== n); markEps(it, n); }
-      else if (it.epsSeen) { const e2 = { ...it.epsSeen }; delete e2[n]; it.epsSeen = e2; }
       haptic(); await save(it); render();
       if (adding && it.status !== 'watchlist' && complete(it, n) && (it.sRatings || {})[n] == null) seasonSheet(it, n, { todayDate: wasPending && it.status === 'seen' });
-      if (!adding) { syncAgg(it); await save(it); render(); }
+      if (!adding) { syncAgg(it); await save(it); render(); if (gone) toast(`Note und Datum von S${n} gelöscht`, 'Rückgängig', () => { Object.assign(it, snap); after(it); }, 6000); }
     } else if ('dearly' in b.dataset) {
       it.date = it.release; haptic(); await save(it); render();
     } else if (b.dataset.srate) {
@@ -942,8 +967,11 @@ function bindDetail(el, it, render) {
       haptic(); await save(it); render();
       if (it.status !== 'watchlist') seasonDonePrompt(it, n);
     } else if ('snone' in b.dataset) {
+      const snap = staleSnap(it);
       it.seasonsNone = !it.seasonsNone; if (it.seasonsNone) it.seasonsSeen = [];
+      const gone = dropStale(it);
       await save(it); render();
+      if (gone) toast('Noten und Daten der Staffeln gelöscht', 'Rückgängig', () => { Object.assign(it, snap); after(it); }, 6000);
     } else if (b.dataset.person) {
       it.persons = togglePerson(it.persons, b.dataset.person);
       await save(it); render();
