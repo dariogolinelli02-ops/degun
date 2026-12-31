@@ -372,7 +372,7 @@ function editForm(it, target, onDone) {
         if (it.media === 'tv') { const n = rateSeasons({ ...it, ...d, epsSeen: eps }).find(k => isEarly(d.sDates[k], seasonRel(it, k))); if (n) earlyToast(d.sDates[n], seasonRel(it, n)); }
         else if (target === 'seen') earlyToast(d.date, it.release);
       }
-      const out = { ...rest, status: target, epsSeen: eps };
+      const out = { ...rest, status: target, epsSeen: eps }, before = it.seasonsSeen || [];
       if (target !== 'seen' || it.media === 'tv') { delete out.rating; delete out.date; }
       if (target !== 'seen' && it.rewatch === undefined) out.rewatch = false;
       Object.assign(it, out);
@@ -380,6 +380,7 @@ function editForm(it, target, onDone) {
       syncAgg(it);
       if (target === 'seen') { const r = b.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top); }
       it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.kind === 'eps' || !it.seasonsSeen.includes(p.n));
+      repend(it, before);
       for (const n of it.seasonsSeen) if ((it.epsSeen || {})[n] == null) markEps(it, n);
       closeSheet(el);
       onDone(it);
@@ -406,6 +407,21 @@ function syncAgg(it) {
 }
 /* Note, Datum und Folgenstand von Staffeln löschen, die nicht (mehr) als gesehen markiert sind.
    Beim nächsten Abhaken fragt die App dadurch neu, ohne alte Werte vorzuschlagen. */
+/* Vormerkung: Staffeln, die schon einmal angenommen wurden («Will ich schauen»), aber nicht gesehen sind,
+   bleiben vorgemerkt. Die Glocke meldet sie nicht nochmals, sonst wären sie nach dem Weghaken verloren. */
+function repend(it, add = []) {
+  if (it.media !== 'tv' || it.dropped || it.status === 'watchlist') return false;
+  const N = NEWS(), rj = rejected(), out = [];
+  for (const s of it.seasons || []) {
+    const key = `s:${it.tmdbId}:${s.n}`;
+    if ((it.seasonsSeen || []).includes(s.n) || rj.has(key) || (it.pendingSeasons || []).some(p => p.kind !== 'eps' && p.n === s.n)) continue;
+    if (N.accepted.includes(key)) out.push({ n: s.n, date: s.date || null });
+    else if (it.status === 'seen' && add.includes(s.n)) out.push({ n: s.n, date: s.date || null, re: true }); // re: beim Abhaken kein Datum vorschlagen
+  }
+  if (out.length) it.pendingSeasons = [...(it.pendingSeasons || []), ...out];
+  return out.length > 0;
+}
+async function rependAll() { for (const it of items.values()) if (repend(it)) await DB.put('items', it); }
 const STALE = ['seasonsSeen', 'seasonsNone', 'epsSeen', 'sRatings', 'sDates', 'rating', 'date', 'prevDate', 'pendingSeasons'];
 const staleSnap = it => Object.fromEntries(STALE.map(k => [k, it[k]]));
 function dropStale(it) {
@@ -930,11 +946,12 @@ function bindDetail(el, it, render) {
     else if (b.dataset.season) {
       const n = +b.dataset.season;
       const adding = !it.seasonsSeen.includes(n);
-      const wasPending = (it.pendingSeasons || []).some(p => p.n === n);
+      const wasPending = (it.pendingSeasons || []).some(p => p.n === n && !p.re);
       const snap = staleSnap(it);
       if (adding) { dropStale(it); $('#toast').hidden = true; } // Reste von früher nicht übernehmen
       it.seasonsSeen = adding ? [...it.seasonsSeen, n].sort((a, c) => a - c) : it.seasonsSeen.filter(x => x !== n);
       const gone = !adding && dropStale(it);
+      if (!adding) repend(it, [n]);
       if (adding) { it.seasonsNone = false; it.pendingSeasons = (it.pendingSeasons || []).filter(p => p.n !== n); markEps(it, n); }
       haptic(); await save(it); render();
       if (adding && it.status !== 'watchlist' && complete(it, n) && (it.sRatings || {})[n] == null) seasonSheet(it, n, { todayDate: wasPending && it.status === 'seen' });
@@ -970,6 +987,7 @@ function bindDetail(el, it, render) {
       const snap = staleSnap(it);
       it.seasonsNone = !it.seasonsNone; if (it.seasonsNone) it.seasonsSeen = [];
       const gone = dropStale(it);
+      repend(it);
       await save(it); render();
       if (gone) toast('Noten und Daten der Staffeln gelöscht', 'Rückgängig', () => { Object.assign(it, snap); after(it); }, 6000);
     } else if (b.dataset.person) {
@@ -2246,6 +2264,7 @@ async function importBackup(file) {
     items.clear();
     for (const it of data.items) items.set(it.id, it);
     S = next;
+    await rependAll();
     renderView();
     toast(`${data.items.length} Titel wiederhergestellt`);
   } catch (e) { toast(valid ? 'Einlesen fehlgeschlagen. Deine Liste ist unverändert.' : 'Diese Datei ist kein gültiges ĐɆ₲Ʉ₦-Backup. Deine Liste ist unverändert.', null, null, 5000); }
@@ -2437,6 +2456,7 @@ function openInstallHint() {
       S.prevDate1 = Date.now(); await saveSettings();
     }
     await linkSequels();
+    await rependAll();
     // Bestehende Nutzer (mit Daten) überspringen den Willkommensbildschirm
     if (!S.onboarded && items.size) { S.onboarded = Date.now(); if (!S.name && S.persons.includes('Robin')) S.name = 'Dario'; await saveSettings(); }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
