@@ -512,3 +512,19 @@ html[data-look=ostern]{--l1:rgba(255,205,90,.36);--l2:rgba(95,205,125,.4);--l3:r
 /* Lichtschleier sichtbar machen: der Hintergrund liegt auf html, nicht mehr als Fläche darüber */
 html{background:var(--lb,var(--bg))}body{background:transparent}
 html[data-look] body{padding-bottom:calc(var(--tabh) + var(--sb) + 50px)}
+
+/* Specials */
+.sphead{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;background:none;border:0;padding:0;color:inherit;text-align:left}
+.sphead h4{margin:0}
+.spn{font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:99px;padding:2px 8px}
+.spi{flex:1;text-align:right;font-size:13px;color:var(--mute)}
+.sphead .chev{color:var(--mute);font-size:18px;width:18px;text-align:center}
+.sprow{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}
+.spm{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;border:0;padding:10px 0;min-height:52px;color:inherit;text-align:left}
+.spm b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.spm small{display:block;margin-top:2px;font-size:12.5px;color:var(--mute)}
+.spc{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #4a5478;display:grid;place-items:center;font:700 14px/1 Inter,sans-serif;color:#06210f}
+.spc.no{border-style:dashed;opacity:.5}
+.sprow.on .spc{background:#33d17a;border-color:#33d17a}
+.sprow.skip .spm{opacity:.45}
+.spk{flex:none;background:none;border:1px solid var(--line);border-radius:10px;color:var(--mute);font-size:13px;padding:0 10px;min-height:36px}

@@ -137,6 +137,7 @@ function fromDetails(d, media) {
     runtime: media === 'movie' ? (d.runtime || null) : null,
     epRuntime: media === 'tv' ? ep : null,
     seasons: media === 'tv' ? (d.seasons || []).filter(s => s.season_number > 0).map(s => ({ n: s.season_number, eps: s.episode_count, date: s.air_date || null, poster: s.poster_path || null })) : [],
+    spCount: media === 'tv' ? ((d.seasons || []).find(s => s.season_number === 0)?.episode_count || 0) : 0,
     cast: (d.credits?.cast || []).slice(0, 5).map(c => ({ n: c.name, c: c.character, p: c.profile_path })),
     trailer: pickTrailer(d.videos),
     providers: pickProviders(d['watch/providers']),
@@ -506,9 +507,17 @@ async function addWithStatus(base, status, after) {
 }
 
 /* ========= Detail ========= */
-function openDetail(ref) {
+// Specials zuerst aus dem Speicher zeigen, dann bei Bedarf neu laden
+async function showSpecials(it, el, render) {
+  if (it.spEps && it.spEps.length === it.spCount && Date.now() - (it.spAt || 0) < 3600e3) return;
+  spErr = null;
+  try { await loadSpecials(it); if (items.get(it.id) === it) await DB.put('items', it); } catch (e) { spErr = it.id; }
+  if (el.isConnected && spView === it.id) render();
+}
+function openDetail(ref, sp) {
   // ref: Item-ID (in Liste) oder {media, tmdbId} (aus Suche)
   const id = typeof ref === 'string' ? ref : `${ref.media}:${ref.tmdbId}`;
+  spView = sp ? id : null; spErr = null;
   let temp = items.get(id) ? null : { media: ref.media, tmdbId: ref.tmdbId, title: ref.title || '', year: ref.year || '', poster: ref.poster || null, backdrop: ref.backdrop || null, genres: [], cast: [], providers: [], seasons: [], overview: ref.overview || '', animeGuess: !!ref.animeGuess };
   const el = openSheet('');
   el.classList.add('dsheet');
@@ -521,6 +530,7 @@ function openDetail(ref) {
   };
   render();
   el._render = render;
+  if (sp && items.get(id)) showSpecials(items.get(id), el, render);
   // frische Daten laden
   const it0 = items.get(id) || temp;
   if (apiKey() && navigator.onLine !== false) {
@@ -652,6 +662,52 @@ function newEps(it) {
   }
   return out;
 }
+/* ===== Specials (TMDB «Staffel 0») =====
+   Immer sichtbar auf der Detailseite, zählen aber nur, wenn it.spOn gesetzt ist.
+   spEps = Liste von TMDB, spSeen/spSkip = Folgen-IDs (gesehen / weggelassen), spKnown = der Glocke schon bekannt. */
+let spView = null, spErr = null; // Detailseite: offener Block, Titel mit Ladefehler
+async function loadSpecials(it, net = x => x) {
+  let eps = [];
+  try { eps = (await net(tmdb(`/tv/${it.tmdbId}/season/0`))).episodes || []; } catch (e) { if (e.message !== 'http 404') throw e; }
+  it.spEps = eps.map(e => ({ id: e.id, n: e.name || `Special ${e.episode_number}`, d: e.air_date || null, r: e.runtime || null }));
+  it.spAt = Date.now();
+}
+const spOut = e => !!e.d && e.d <= today();
+function spStat(it) {
+  const seen = it.spSeen || [], skip = it.spSkip || [];
+  const cnt = (it.spEps || []).filter(e => seen.includes(e.id) || (spOut(e) && !skip.includes(e.id)));
+  return { seen: cnt.filter(e => seen.includes(e.id)).length, total: cnt.length };
+}
+function specialsHtml(it) {
+  const eps = it.spEps || [], n = eps.length || it.spCount || 0;
+  if (it.media !== 'tv' || (!n && !it.spOn)) return '';
+  const open = spView === it.id, seen = it.spSeen || [], skip = it.spSkip || [], st = spStat(it), can = it.status !== 'watchlist';
+  const info = it.spOn ? `${st.seen} von ${st.total}` : st.seen ? `${st.seen} gesehen` : '';
+  let h = `<div class="block sp"><button class="sphead" data-spopen aria-expanded="${open}"><h4>Specials</h4><span class="spn">${n}</span><span class="spi">${info}</span><span class="chev">${open ? '⌃' : '⌄'}</span></button>`;
+  if (open) {
+    if (!it.spEps) h += `<div class="fine" style="margin-top:8px">${spErr === it.id ? 'Die Specials konnten nicht geladen werden. Prüfe die Internetverbindung und öffne den Block nochmals.' : 'Lade Specials…'}</div>`;
+    else {
+      h += `<label class="check"><input type="checkbox" id="spon" ${it.spOn ? 'checked' : ''}> Zählen zum Fortschritt, Glocke meldet neue</label>`;
+      if (it.spOn && can) {
+        const o = eps.some(e => spOut(e) && !seen.includes(e.id) && !skip.includes(e.id));
+        if (o || skip.length) h += `<div class="row2" style="margin:0 0 8px">${o ? '<button class="btn small" data-spnone>Alle offenen weglassen</button>' : ''}${skip.length ? '<button class="btn small" data-spall>Wieder alle zählen</button>' : ''}</div>`;
+      }
+      h += eps.map(e => {
+        const on = seen.includes(e.id), out = spOut(e) || !e.d, sk = it.spOn && skip.includes(e.id) && !on;
+        const sub = [e.d ? (spOut(e) ? fmtDate(e.d) : 'ab ' + fmtDate(e.d)) : 'Datum offen', e.r ? e.r + ' min' : '', sk ? 'zählt nicht' : ''].filter(Boolean).join(' · ');
+        return `<div class="sprow ${on ? 'on' : ''} ${sk ? 'skip' : ''}"><button class="spm" ${can && (out || on) ? `data-spsee="${e.id}"` : 'disabled'}>${can ? `<i class="spc ${out || on ? '' : 'no'}">${on ? '✓' : ''}</i>` : ''}<span><b>${esc(e.n)}</b><small>${esc(sub)}</small></span></button>${it.spOn && can && !on && spOut(e) ? `<button class="spk" data-spskip="${e.id}">${sk ? 'Zählen' : 'Weglassen'}</button>` : ''}</div>`;
+      }).join('');
+    }
+  }
+  return h + '</div>';
+}
+/* Watchlist-Serien, von denen es schon etwas zu schauen gibt: angekündigte weitere Staffeln */
+function announced(it) {
+  if (it.media !== 'tv' || it.status !== 'watchlist') return [];
+  const last = Math.max(0, ...(it.seasons || []).filter(outSeason).map(s => s.n));
+  return last ? it.seasons.filter(s => s.n > last) : [];
+}
+const annText = s => s.date && s.date > today() ? `S${s.n} ab ${fmtDate(s.date)}` : `S${s.n}, Datum offen`;
 function progress(it) {
   if (it.media === 'movie') {
     const rj = rejected();
@@ -677,7 +733,8 @@ function progress(it) {
     return a + (base == null || !tot ? 1 : Math.min(1, base / tot));
   }, 0);
   const plus = ne.reduce((a, x) => a + x.count, 0);
-  return { label: `${seen.length ? seasonRanges(seen) : '0'} von ${aired.length}${plus ? ` · +${plus} Folgen` : ''}`, pct: frac / aired.length * 100, next, newEps: ne, all: !next && !ne.length };
+  const sp = it.spOn && !it.dropped ? spStat(it) : { seen: 0, total: 0 }, spLeft = sp.seen < sp.total;
+  return { label: `${seen.length ? seasonRanges(seen) : '0'} von ${aired.length}${plus ? ` · +${plus} Folgen` : ''}${sp.total ? ` · Specials ${sp.seen} von ${sp.total}` : ''}`, pct: (frac + (sp.total ? sp.seen / sp.total : 0)) / (aired.length + (sp.total ? 1 : 0)) * 100, next, newEps: ne, spLeft, all: !next && !ne.length && !spLeft };
 }
 const pendingOpen = it => (it.pendingSeasons || []).filter(p => p.kind === 'eps' ? newEps(it).some(x => x.n === p.n) : !(it.seasonsSeen || []).includes(p.n));
 
@@ -747,12 +804,13 @@ function detailHtml(it, inList) {
     if (it.media === 'tv' && it.seasons?.length) {
       const pend = pendingOpen(it), rj = rejSeasons(it);
       h += `<div class="block">${H('seasons', 'Staffeln')}
-        ${pr ? `<div class="progress-big"><b>${pr.all ? `${rj.length ? 'Für dich abgeschlossen' : 'Alle Staffeln gesehen'} <span class="okc inl">✓</span>` : pr.newEps?.length && !pr.next ? `Weiter bei Staffel ${pr.newEps[0].n}, Folge ${pr.newEps[0].total - pr.newEps[0].count + 1}` : pr.next ? `Weiter bei Staffel ${pr.next}` : 'Noch keine Staffel erschienen'}</b>
+        ${pr ? `<div class="progress-big"><b>${pr.all ? `${rj.length ? 'Für dich abgeschlossen' : 'Alle Staffeln gesehen'} <span class="okc inl">✓</span>` : pr.newEps?.length && !pr.next ? `Weiter bei Staffel ${pr.newEps[0].n}, Folge ${pr.newEps[0].total - pr.newEps[0].count + 1}` : pr.next ? `Weiter bei Staffel ${pr.next}` : pr.spLeft ? 'Weiter bei den Specials' : 'Noch keine Staffel erschienen'}</b>
           <span>${esc(pr.label)}${it.tvStatus ? ` · ${esc(TVSTATUS[it.tvStatus] || it.tvStatus)}` : ''}${it.nextEp?.date ? ` · Nächste Folge S${it.nextEp.s} am ${fmtDate(it.nextEp.date)}` : ''}</span>
           <div class="prog big"><i style="width:${pr.pct}%"></i></div></div>` : ''}
         ${(pr?.newEps || []).map(x => `<div class="row2" style="margin:8px 0"><span class="badge or" style="flex:1;margin:0">S${x.n}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''}</span><button class="btn small blue" data-epsdone="${x.n}" style="flex:none">Gesehen</button></div>`).join('')}
         ${rj.length ? `<div class="rejbox"><div><b>${it.dropped ? `Abgebrochen${it.seasonsSeen.length ? ' nach S' + Math.max(...it.seasonsSeen) : ''}` : esc(seasonRanges(rj)) + ' abgelehnt'}</b><span>${it.dropped ? 'Du schaust nicht weiter. Neue Staffeln werden nicht mehr gemeldet.' : 'Du schaust hier nicht weiter. Diese Staffeln zählen nicht zum Fortschritt.'}</span></div><button class="btn small" data-unreject>Doch weiterschauen</button></div>` : ''}
         ${pend.filter(p => p.kind !== 'eps').length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Vorgemerkt: ${pend.filter(p => p.kind !== 'eps').map(p => `S${p.n}${p.date && p.date > today() ? ' ab ' + fmtDate(p.date) : ''}`).join(', ')}</div>` : ''}
+        ${announced(it).length ? `<div class="fine" style="margin:8px 0;color:var(--or2)">Angekündigt: ${announced(it).map(annText).join(' · ')}</div>` : ''}
         ${it.status !== 'watchlist' ? `<div class="lbl">Gesehen (antippen)</div><div class="chips">
         ${it.seasons.map(s => !outSeason(s) && !it.seasonsSeen.includes(s.n) ? `<span class="chip soonc">S${s.n} · ${s.date ? 'ab ' + fmtDate(s.date) : 'angekündigt'}</span>` : `<button class="chip ${it.seasonsSeen.includes(s.n) ? 'on' : ''} ${rj.includes(s.n) ? 'rejc' : ''}" data-season="${s.n}">S${s.n}</button>`).join('')}
         ${ACTIVE(it.status) ? `<button class="chip ${it.seasonsNone && !it.seasonsSeen.length ? 'on' : ''}" data-snone>Noch keine fertig</button>` : ''}</div>
@@ -765,6 +823,7 @@ function detailHtml(it, inList) {
         }).join('')}
         ${miss.includes('eps') ? `<button class="btn pri" data-epsok style="width:100%;margin-top:12px">Folgenstand stimmt</button>` : ''}` : ''}</div>`;
     }
+    h += specialsHtml(it);
     if (it.media === 'movie') {
       const series = [...items.values()].filter(x => x.media === 'tv').sort((a, b) => a.title.localeCompare(b.title));
       h += `<div class="block"><h4>Gehört zu Serie</h4><select id="po"><option value="">Keine</option>
@@ -822,6 +881,20 @@ function bindDetail(el, it, render) {
     if (b.dataset.add) { await addWithStatus(it, b.dataset.add, () => render()); return; }
     if (!inList) return;
     const after = async x => { await save(x); render(); };
+    if ('spopen' in b.dataset) {
+      spView = spView === it.id ? null : it.id; render();
+      if (spView) showSpecials(it, el, render);
+      return;
+    }
+    if (b.dataset.spsee || b.dataset.spskip) {
+      const k = b.dataset.spsee ? 'spSeen' : 'spSkip', i = +(b.dataset.spsee || b.dataset.spskip), a = it[k] || [];
+      it[k] = a.includes(i) ? a.filter(x => x !== i) : [...a, i];
+      haptic(); await save(it); render(); return;
+    }
+    if ('spnone' in b.dataset || 'spall' in b.dataset) {
+      it.spSkip = 'spall' in b.dataset ? [] : [...new Set([...(it.spSkip || []), ...it.spEps.filter(e => spOut(e) && !(it.spSeen || []).includes(e.id)).map(e => e.id)])];
+      haptic(); await save(it); render(); return;
+    }
     if (b.dataset.status) {
       const s = b.dataset.status;
       if (s === it.status) return;
@@ -919,6 +992,11 @@ function bindDetail(el, it, render) {
     await save(it); render();
     if (v >= tot && v > before && wasPending && it.status === 'seen') seasonDonePrompt(it, n);
   }));
+  on('#spon', 'change', async e => {
+    it.spOn = e.target.checked;
+    if (it.spOn) it.spKnown = (it.spEps || []).map(x => x.id); // nur ab jetzt neue melden
+    haptic(); await save(it); render();
+  });
   on('#so', 'change', async e => { it.seqOf = e.target.value || null; await save(it); render(); });
   on('#po', 'change', async e => { it.partOf = e.target.value || null; await save(it); render(); });
   on('#wh', 'change', async e => { it.where = e.target.value.trim(); await save(it); });
@@ -998,6 +1076,7 @@ function nextLabel(it) {
   if (!pr) return 'Weiterschauen';
   if (pr.newEps?.length) { const x = pr.newEps[0]; return `Weiter bei Staffel ${x.n}, Folge ${x.total - x.count + 1}`; }
   if (pr.next) return `Weiter bei Staffel ${pr.next}, Folge 1`;
+  if (pr.spLeft) return 'Weiter bei den Specials';
   return pr.all ? 'Auf dem neuesten Stand' : 'Weiterschauen';
 }
 function wcardHtml(it, extra = '') {
@@ -1094,6 +1173,7 @@ function renderWatch() {
     const p = i.where ? [i.where] : (i.providers || []);
     return p.slice(0, 3).map(x => `<span class="badge ${isActive(x) ? 'ok' : ''}">${esc(x)}</span>`).join('') + i.tags.map(t => `<span class="badge or">${esc(t)}</span>`).join('');
   };
+  const annExtra = i => announced(i).filter(s => !pendingOpen(i).some(p => p.n === s.n)).map(s => `<span class="badge or">${annText(s)}</span>`).join('');
   const pendExtra = i => pendingOpen(i).map(p => {
     if (p.kind === 'eps') { const ne = newEps(i).find(x => x.n === p.n); return `<span class="badge ok">S${p.n} · ${ne ? ne.count : p.count} neue Folgen</span>`; }
     const soon = !p.date || p.date > today();
@@ -1109,7 +1189,7 @@ function renderWatch() {
   const later = [...up.keys()].filter(i => i.status === 'watchlist' || !ACTIVE(i.status)).sort((a, b) => (up.get(a).date || '9999').localeCompare(up.get(b).date || '9999') || a.title.localeCompare(b.title));
   const body = sec('Rewatch', all.filter(i => i.status === 'seen' && i.rewatch && !pendingOpen(i).length))
     + sec('Filme', all.filter(i => i.status === 'watchlist' && i.media === 'movie' && !up.has(i)))
-    + sec('Serien', all.filter(i => i.media === 'tv' && !up.has(i) && (i.status === 'watchlist' || (!ACTIVE(i.status) && pendingOpen(i).length))), i => pendExtra(i) + extra(i))
+    + sec('Serien', all.filter(i => i.media === 'tv' && !up.has(i) && (i.status === 'watchlist' || (!ACTIVE(i.status) && pendingOpen(i).length))), i => pendExtra(i) + annExtra(i) + extra(i))
     + sec('Demnächst', later, i => upBadge(up.get(i)) + extra(i));
   return h + (body || `<div class="empty">Deine Watchlist ist leer.<br>Tippe auf + und merk dir einen Titel.</div>`);
 }
@@ -1151,8 +1231,16 @@ function newStreams(it) {
   it.provSeen = { ...(old || {}), ...Object.fromEntries(list.map(p => [p, now])) };
   return it.status === 'watchlist' && !(it.where && isActive(it.where)) ? out : [];
 }
-// Streaming-Meldungen verfallen, wenn der Titel nicht mehr auf der Watchlist ist
-function purgeStreams() { const N = NEWS(); N.list = N.list.filter(x => x.type !== 'stream' || items.get(x.itemId)?.status === 'watchlist'); }
+// Streaming- und Staffel-Meldungen der Watchlist verfallen, wenn der Titel nicht mehr auf der Watchlist ist
+function purgeStreams() {
+  const N = NEWS();
+  N.list = N.list.filter(x => {
+    const it = items.get(x.itemId);
+    if (x.type === 'stream' || x.type === 'wseason') return it?.status === 'watchlist';
+    if (x.type === 'special') return !!it && it.spOn && !it.dropped;
+    return true;
+  });
+}
 function updateBell() {
   purgeStreams();
   const n = NEWS().list.length, c = $('#bellN');
@@ -1199,7 +1287,31 @@ async function checkNews(manual) {
       N.list = N.list.filter(x => x.key !== key);
       found.push({ key, type: 'stream', itemId: it.id, on: streams, title: it.title, poster: it.poster, backlog: false, released: true });
     }
-    if (it.status === 'watchlist') return;
+    if (it.spOn && !it.dropped) {
+      try {
+        await loadSpecials(it, net);
+        const kn = it.spKnown || [], neu = it.spEps.filter(e => !kn.includes(e.id));
+        if (neu.length) {
+          const key = `x:${it.id}`, old = N.list.find(x => x.key === key);
+          N.list = N.list.filter(x => x !== old);
+          found.push({ key, type: 'special', itemId: it.id, eps: [...(old?.eps || []), ...neu.map(e => ({ n: e.n, d: e.d }))], title: it.title, poster: it.poster, backlog: false });
+        }
+        it.spKnown = [...new Set([...kn, ...it.spEps.map(e => e.id)])];
+        await DB.put('items', it);
+      } catch (e) {}
+    }
+    if (it.status === 'watchlist') {
+      // Neue Staffeln melden: angekündigte, oder seit dem Hinzufügen erschienene
+      const added = it.added ? new Date(it.added).toISOString().slice(0, 10) : today();
+      const fresh2 = [...announced(it), ...(it.media === 'tv' ? it.seasons || [] : []).filter(s => s.n > 1 && outSeason(s) && s.date && s.date >= N.since && s.date > added)];
+      for (const s of fresh2) {
+        const key = `w:${it.tmdbId}:${s.n}`; // eigener Schlüssel: sobald die Serie läuft, kommt die normale Meldung
+        if (known.has(key)) continue;
+        known.add(key); N.accepted.push(key);
+        found.push({ key, type: 'wseason', itemId: it.id, n: s.n, date: s.date || null, title: it.title, poster: s.poster || it.poster, backlog: false });
+      }
+      return;
+    }
     if (it.media === 'tv' && !it.dropped) {
       let base = false;
       for (const n of it.seasonsSeen || []) if ((it.epsSeen || {})[n] == null && (it.seasons || []).some(x => x.n === n)) { markEps(it, n); base = true; }
@@ -1259,7 +1371,7 @@ async function checkNews(manual) {
   else if (manual && fails && !found.length) toast('Nicht alle Titel konnten geprüft werden. Bitte später nochmals versuchen.');
   else if (manual) toast(found.length ? `${found.length} Neuigkeit${found.length > 1 ? 'en' : ''} gefunden` : 'Nichts Neues gefunden');
 }
-const newsLabel = x => x.type === 'stream' ? `${x.title}: neu auf ${x.on.join(', ')}` : x.type === 'season' ? `${x.title}: Staffel ${x.n}` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title;
+const newsLabel = x => x.type === 'stream' ? `${x.title}: neu auf ${x.on.join(', ')}` : x.type === 'season' || x.type === 'wseason' ? `${x.title}: Staffel ${x.n}` : x.type === 'special' ? `${x.title}: Specials` : x.type === 'episodes' ? `${x.title}: neue Folgen in Staffel ${x.n}` : x.title;
 const dismissEntry = x => ({ key: x.key, label: newsLabel(x), group: x.type === 'movie' ? (items.get(x.fromId)?.title || x.title) : x.title, poster: x.poster || null, when: Date.now() });
 function rejectNews(x) { const N = NEWS(); N.dismissed.push(dismissEntry(x)); N.list = N.list.filter(y => y !== x); }
 async function acceptMovieNews(x) {
@@ -1280,9 +1392,20 @@ function fixSeasonNews(x) {
   if (ss && outSeason(ss)) { x.released = true; x.backlog = !ss.date || ss.date < (NEWS().since || today()); }
 }
 function newsCard(x) {
-  if (x.type === 'stream') return `<div class="ncard">${poster(x.poster, 'w154')}<div class="t"><b>${esc(x.title)}</b>
-    <span class="badge ok">Jetzt auf ${esc(x.on.join(' und '))}</span><div class="fine">Von deiner Watchlist</div>
+  if (['stream', 'wseason', 'special'].includes(x.type)) {
+    let head = x.title, tag, ok = true, sub = 'Von deiner Watchlist';
+    if (x.type === 'stream') tag = 'Jetzt auf ' + x.on.join(' und ');
+    else if (x.type === 'wseason') { head += `: Staffel ${x.n}`; ok = !!x.date && x.date <= today(); tag = ok ? `Jetzt verfügbar seit ${fmtDate(x.date)}` : x.date ? `Angekündigt: ${fmtDate(x.date)}` : 'Angekündigt, Datum offen'; }
+    else {
+      const d = x.eps.map(e => e.d).filter(Boolean).sort()[0]; ok = !!d && d <= today();
+      head += x.eps.length > 1 ? `: ${x.eps.length} neue Specials` : ': neues Special';
+      tag = ok ? 'Jetzt verfügbar' : d ? `Angekündigt: ${fmtDate(d)}` : 'Angekündigt, Datum offen';
+      sub = x.eps.slice(0, 3).map(e => e.n).join(' · ') + (x.eps.length > 3 ? ` und ${x.eps.length - 3} weitere` : '');
+    }
+    return `<div class="ncard">${poster(x.poster, 'w154')}<div class="t"><b>${esc(head)}</b>
+    <span class="badge ${ok ? 'ok' : 'or'}">${esc(tag)}</span><div class="fine">${esc(sub)}</div>
     <div class="row2" style="margin-top:8px"><button class="btn small pri" data-nopen="${esc(x.key)}">Ansehen</button><button class="btn small" data-nok="${esc(x.key)}">OK</button></div></div></div>`;
+  }
   const soon = !x.released && (!x.date || x.date > today());
   const when = x.released ? (x.backlog && !x.date ? 'Schon erschienen' : 'Jetzt verfügbar') : x.date ? (soon ? `Angekündigt: ${fmtDate(x.date)}` : (x.backlog ? `Erschienen ${x.date.slice(0, 4)}` : `Jetzt verfügbar seit ${fmtDate(x.date)}`)) : 'Angekündigt, Datum offen';
   const head = x.type === 'season' ? `${esc(x.title)}: Staffel ${x.n}` : x.type === 'episodes' ? `${esc(x.title)}: ${x.count} neue Folge${x.count > 1 ? 'n' : ''} in Staffel ${x.n}` : esc(x.title);
@@ -1319,7 +1442,7 @@ function openNews() {
     if (b.dataset.nopen || b.dataset.nok) {
       const x = N.list.find(y => y.key === (b.dataset.nopen || b.dataset.nok)); if (!x) return;
       N.list = N.list.filter(y => y !== x);
-      if (b.dataset.nopen) openDetail(x.itemId);
+      if (b.dataset.nopen) openDetail(x.itemId, x.type === 'special');
     } else if ('rejall' in b.dataset) {
       const back = N.list.filter(x => x.backlog);
       if (!confirm(`${back.length} Einträge ablehnen?`)) return;
