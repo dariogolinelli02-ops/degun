@@ -528,3 +528,5 @@ html[data-look] body{padding-bottom:calc(var(--tabh) + var(--sb) + 50px)}
 .sprow.on .spc{background:#33d17a;border-color:#33d17a}
 .sprow.skip .spm{opacity:.45}
 .spk{flex:none;background:none;border:1px solid var(--line);border-radius:10px;color:var(--mute);font-size:13px;padding:0 10px;min-height:36px}
+.set-item{gap:12px}
+.set-item .badge{flex:none}

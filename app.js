@@ -1961,14 +1961,53 @@ const ALIAS = {
   '7 deadly sins': 'The Seven Deadly Sins', 'aot': 'Attack on Titan', 'asassination classroom': 'Assassination Classroom',
   'cyberpunk edgerunner': 'Cyberpunk: Edgerunners', 'avatar': 'Avatar: The Last Airbender', 'oshi no ko my star': 'Oshi no Ko',
   'castlevania noctune': 'Castlevania: Nocturne', 'chainsaw men': 'Chainsaw Man', 'atelier of witch hat': 'Witch Hat Atelier',
-  'frieren': "Frieren: Beyond Journey's End", 'code geas': 'Code Geass', 'promised neverland': 'The Promised Neverland',
+  'frieren': "Frieren: Beyond Journey's End", 'code geas': 'Code Geass: Lelouch of the Rebellion', 'code geass': 'Code Geass: Lelouch of the Rebellion', 'promised neverland': 'The Promised Neverland',
   'black clover': 'Black Clover', 'demon slayer': 'Demon Slayer: Kimetsu no Yaiba', 'hell s paradise': "Hell's Paradise",
-  'pokemon': 'Pokémon', 'to be hero x': 'To Be Hero X', 'darling in the franxx': 'DARLING in the FRANXX'
+  'pokemon': 'Pokémon', 'to be hero x': 'To Be Hero X', 'darling in the franxx': 'DARLING in the FRANXX',
+  'demonslayer': 'Demon Slayer: Kimetsu no Yaiba', 'kaiju nr 8': 'Kaiju No. 8', 'abenteuer der stillen hexe': 'Secrets of the Silent Witch',
+  'yokusoku no moriarty': 'Moriarty the Patriot', 'yuukoku no moriarty': 'Moriarty the Patriot', 'gate jietai': 'GATE Jieitai',
+  'terra formers': 'Terra Formars', 'itsuka tenma no kurd usagi': 'A Dark Rabbit Has Seven Lives', 'itsuka tenma no kuro usagi': 'A Dark Rabbit Has Seven Lives',
+  'subaru': 'Re:ZERO -Starting Life in Another World-', 're zero': 'Re:ZERO -Starting Life in Another World-',
+  'tensei shittara slime datta ken': 'That Time I Got Reincarnated as a Slime', 'tensura': 'That Time I Got Reincarnated as a Slime',
+  'magical children in another world': 'Problem Children Are Coming from Another World', 'haatage kemono michi': 'Kemono Michi: Rise Up', 'hataage kemono michi': 'Kemono Michi: Rise Up',
+  'inuyashiki the last hero': 'Inuyashiki', 'kami tachi no hirowareta otoko': 'By the Grace of the Gods', 'my next life as a villainness': 'My Next Life as a Villainess',
+  'heion sedai no itaden tachi': 'The Idaten Deities Know Only Peace', 'heion sedai no idaten tachi': 'The Idaten Deities Know Only Peace',
+  'jojos bizarre adventures': "JoJo's Bizarre Adventure", 'jojos bizarre adventure': "JoJo's Bizarre Adventure", 'jojo': "JoJo's Bizarre Adventure",
+  'cabaneri of the iron fortress': 'Kabaneri of the Iron Fortress', 'jobless reincarnation': 'Mushoku Tensei: Jobless Reincarnation', 'mushoku tensei': 'Mushoku Tensei: Jobless Reincarnation',
+  'the laid off cheat granting mageenjoys a second life': 'The Laid-Off Cheat-Granting Mage'
 };
+/* Ähnlichkeit zweier Titel (0 bis 1) über Buchstabenpaare, verträgt Tippfehler */
+function similar(a, b) {
+  const g = s => { const t = ` ${norm(s)} `, o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; };
+  const A = g(a), B = g(b); let n = 0;
+  A.forEach(x => { if (B.has(x)) n++; });
+  return A.size + B.size ? 2 * n / (A.size + B.size) : 0;
+}
+const IS_ANI = x => (x.genre_ids || []).includes(16);
+/* Bester Treffer zuerst: Animiertes, dann ähnlicher Titel, Serie vor Film, Bekanntheit */
+function importRank(q, list) {
+  const sc = x => Math.max(similar(q, x.title || x.name), similar(q, x.original_title || x.original_name)) + (x.media_type === 'tv' ? 0.15 : 0) + Math.log10((x.popularity || 0) + 1) * 0.1;
+  // Bekannter Titel mit genau diesem Namen zählt gleich viel wie ein Anime (z.B. «Breaking Bad»)
+  const exact = x => norm(x.title || x.name) === norm(q) && (x.popularity || 0) >= 10;
+  return list.map(x => [x, (IS_ANI(x) || exact(x) ? 10 : 0) + sc(x)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+async function importSearch(q, media, film) {
+  const get = async t => ((await tmdb('/search/multi', { query: t, include_adult: 'false' })).results || [])
+    .filter(x => (x.media_type === 'movie' || x.media_type === 'tv') && (!media || x.media_type === media) && (!film || (x.media_type === 'movie' && IS_ANI(x))));
+  let r = await get(q);
+  if (r.length || film) return { list: importRank(q, r).slice(0, 8), fuzzy: false };
+  // Nichts gefunden: mit Teilen des Titels suchen, dann nach Ähnlichkeit ordnen
+  const w = norm(q).split(' '), v = [], all = new Map();
+  for (let n = w.length - 1; n > 0; n--) v.push(w.slice(0, n).join(' '));
+  for (let n = 1; n < w.length; n++) v.push(w.slice(n).join(' '));
+  for (const t of [...new Set(v)].filter(t => t.length > 3).slice(0, 8)) for (const x of await get(t)) all.set(x.media_type + x.id, x);
+  return { list: importRank(q, [...all.values()]).slice(0, 8), fuzzy: true };
+}
 function parseImport(text) {
   const out = [];
   let status = 'seen';
-  for (let raw of text.split(/\r?\n/)) {
+  // Tabellen aus der Notizen-App: Spalten sind durch Tabs (oder mehrere Leerzeichen) getrennt
+  for (let raw of text.split(/\r?\n|\t+|\u00a0{2,}| {3,}/)) {
     const line = raw.trim();
     if (!line) continue;
     if (/^liste\s+(zum|zu)\s+schauen|^watchlist/i.test(line)) { status = 'watchlist'; continue; }
@@ -1977,13 +2016,19 @@ function parseImport(text) {
     let s = line.replace(/^([-•*·☐☑✓✔]|\d+[.)])\s*/, '').replace(/[‘’`]/g, "'");
     const info = (s.match(/\(([^)]*)\)/) || [])[1] || '';
     let title = s.replace(/\([^)]*\)/g, '').trim();
+    // «(ep. 18)», «(bis und mit Ep. 25)»: gesehen bis zu dieser Folge, Text dahinter ist eine Notiz
+    const em = info.match(/\b(?:ep|eps|episode|episoden|folge|folgen)\b\.?\s*(\d+)/i), upto = em ? +em[1] : 0;
+    let note = '';
+    if (upto) { note = s.slice(s.indexOf(')') + 1).replace(/^[\s/,–-]+/, '').trim(); title = s.slice(0, s.indexOf('(')).trim(); }
+    title = title.replace(/\s*(…|\.{3,})$/, '');
+    if (!title) continue;
     let rewatch = false;
     if (/\brewatch\b/i.test(title)) { rewatch = true; title = title.replace(/\brewatch\b/i, '').trim(); }
     let withFilm = false;
     if (/\s*&\s*film$/i.test(title)) { withFilm = true; title = title.replace(/\s*&\s*film$/i, '').trim(); }
     if (/\+\s*film/i.test(info)) withFilm = true;
     const inf = info.toLowerCase();
-    let media = /^film$/.test(inf.trim()) ? 'movie' : (/s:|season|staffel|komplett|angefangen|vollständig/.test(inf) ? 'tv' : null);
+    let media = /^film$/.test(inf.trim()) ? 'movie' : (upto ? 'tv' : /s:|season|staffel|komplett|angefangen|vollständig/.test(inf) ? 'tv' : null);
     let st = status;
     if (status === 'seen' && /angefangen|nicht vollständig|ausser|außer/.test(inf)) st = 'watching';
     const seasons = [];
@@ -1994,7 +2039,7 @@ function parseImport(text) {
     const allSeasons = st === 'seen' && /komplett/.test(inf) && !seasons.length;
     const exceptLast = /(ausser|außer)\s+letzte/.test(inf);
     const query = ALIAS[norm(title)] || title;
-    out.push({ src: line.replace(/^[-•*]\s*/, ''), query, media, status: st, seasons, allSeasons, exceptLast, rewatch });
+    out.push({ src: line.replace(/^[-•*]\s*/, ''), query, media, status: st, seasons, allSeasons, exceptLast, rewatch, upto, note });
     if (withFilm) out.push({ src: `${title}: Film`, query, media: 'movie', status: 'seen', seasons: [], filmOf: query });
   }
   // «XY Rewatch» auf der Watchlist: als Rewatch-Markierung am Original statt als eigener Eintrag
@@ -2002,7 +2047,9 @@ function parseImport(text) {
     const orig = out.find(o => o !== r && norm(o.query) === norm(r.query));
     if (orig) { orig.rewatch = true; out.splice(out.indexOf(r), 1); }
   }
-  return out;
+  // Gleicher Titel unter zwei Namen (z.B. «Mushoku Tensei» und «Jobless Reincarnation») nur einmal
+  const had = new Set();
+  return out.filter(o => { const k = [norm(o.query), o.status, o.filmOf ? 'f' : '', o.media === 'movie' ? 'm' : ''].join('|'); if (had.has(k)) return false; had.add(k); return true; });
 }
 const IMPORT_KEY = 'import';
 async function saveImport(st) { await DB.put('meta', { k: IMPORT_KEY, ...st }); importState = st; }
@@ -2010,7 +2057,7 @@ let importState = null;
 
 function openImportStart() {
   const el = openSheet(`${bar('Liste importieren')}<div class="body">
-    <div class="fine">Füge deine Liste ein, z.B. aus der Notizen-App. Ein Titel pro Zeile, mit oder ohne «-» davor. Eine Zeile «Liste zum Schauen:» schaltet auf Watchlist um. Angaben in Klammern wie «(S: 1,2)», «(komplett)», «(angefangen)» oder «(Film)» werden erkannt. Animiertes landet unter Anime, der Rest unter Normal. Du bestätigst jeden Titel einzeln.</div>
+    <div class="fine">Füge deine Liste ein, z.B. aus der Notizen-App. Ein Titel pro Zeile, mit oder ohne «-» davor. Tabellen mit mehreren Spalten gehen auch. Eine Zeile «Liste zum Schauen:» schaltet auf Watchlist um. Angaben in Klammern wie «(S: 1,2)», «(komplett)», «(angefangen)», «(Ep. 18)» oder «(Film)» werden erkannt. Animiertes landet unter Anime, der Rest unter Normal. Du bestätigst jeden Titel einzeln.</div>
     <textarea id="it" style="min-height:260px;margin-top:10px" placeholder="- Death Note (komplett)&#10;- Tokyo Ghoul (1. Season)"></textarea>
     <button class="btn pri" id="ip" style="width:100%;margin-top:10px">Liste prüfen</button><div id="iprev"></div></div>`);
   $('#ip', el).onclick = () => {
@@ -2018,8 +2065,8 @@ function openImportStart() {
     const cnt = s => list.filter(x => x.status === s).length;
     $('#iprev', el).innerHTML = list.length ? `<div class="block"><h4>Erkannt: ${list.length} Titel</h4>
       <div class="fine">${cnt('seen')} gesehen · ${cnt('watching')} am Schauen · ${cnt('watchlist')} Watchlist${list.filter(x => x.filmOf).length ? ` · davon ${list.filter(x => x.filmOf).length} Filme zu Serien` : ''}</div>
-      <div style="margin-top:10px;font-size:14px">${list.map(x => `<div class="set-item"><span>${esc(x.query)}${x.filmOf ? ' (Film)' : ''}</span><span class="badge ${x.status === 'seen' ? 'or' : ''}">${STATUS[x.status]}${x.seasons.length ? ' · S' + x.seasons.join(',') : ''}${x.rewatch ? ' · Rewatch' : ''}</span></div>`).join('')}</div>
-      <button class="btn pri" id="igo" style="width:100%;margin-top:12px">Durchlauf starten</button></div>` : '<div class="empty">Keine Zeilen mit «-» gefunden.</div>';
+      <div style="margin-top:10px;font-size:14px">${list.map(x => `<div class="set-item"><span>${esc(x.query)}${x.filmOf ? ' (Film)' : ''}</span><span class="badge ${x.status === 'seen' ? 'or' : ''}">${STATUS[x.status]}${x.seasons.length ? ' · S' + x.seasons.join(',') : ''}${x.upto ? ' · bis Folge ' + x.upto : ''}${x.rewatch ? ' · Rewatch' : ''}</span></div>`).join('')}</div>
+      <button class="btn pri" id="igo" style="width:100%;margin-top:12px">Durchlauf starten</button></div>` : '<div class="empty">Keine Titel gefunden. Füge deine Liste oben ein.</div>';
     const go = $('#igo', el);
     if (go) go.onclick = async () => { await saveImport({ queue: list, pos: 0, done: 0 }); closeSheet(el); openImportRun(); };
   };
@@ -2028,7 +2075,7 @@ function openImportStart() {
 function openImportRun() {
   if (!apiKey()) { toast('Zuerst den TMDB-Key eintragen'); return; }
   const el = openSheet('');
-  let results = [], pick = 0, rating = 7;
+  let results = [], pick = 0, rating = 7, fuzzy = false, netErr = false, run = 0;
   const finish = async () => {
     const n = importState.done;
     await DB.del('meta', IMPORT_KEY); importState = null;
@@ -2041,14 +2088,15 @@ function openImportRun() {
     const e = st.queue[st.pos];
     const pane = $('.pane', el);
     pane.innerHTML = `${bar(`Import ${st.pos + 1} / ${st.queue.length}`)}<div class="body"><div class="fine">Aus deiner Liste: «${esc(e.src)}»</div><div id="ic" class="empty">Suche auf TMDB…</div></div>`;
-    try {
-      const r = await tmdb('/search/multi', { query: e.query, include_adult: 'false' });
-      results = (r.results || []).filter(x => (x.media_type === 'movie' || x.media_type === 'tv') && (!e.media || x.media_type === e.media));
-      if (e.filmOf) results = results.filter(x => x.media_type === 'movie' && (x.genre_ids || []).includes(16));
-      results.sort((a, b) => ((b.genre_ids || []).includes(16) - (a.genre_ids || []).includes(16)) || (b.popularity || 0) - (a.popularity || 0));
-      results = results.slice(0, 8);
-    } catch (err) { results = []; }
-    pick = 0; rating = 7;
+    await search(e, e.query);
+  };
+  const search = async (e, q) => {
+    const me = ++run; fuzzy = false;
+    let r;
+    try { r = await importSearch(q, e.media, !!e.filmOf); } catch (err) { r = null; }
+    if (me !== run) return;
+    results = r ? r.list : []; fuzzy = !!r && r.fuzzy; netErr = !r;
+    pick = 0; rating = results[0] ? items.get(`${results[0].media_type}:${results[0].id}`)?.rating ?? 7 : 7;
     draw();
   };
   const draw = () => {
@@ -2056,24 +2104,27 @@ function openImportRun() {
     const ic = $('#ic', el);
     if (!ic) return;
     ic.className = '';
+    const own = `<div class="row2" style="margin-top:10px"><input type="search" id="iq" placeholder="Titel anders schreiben" autocomplete="off" enterkeyhint="search"><button class="btn small" data-again style="flex:none">Suchen</button></div>`;
     if (!x) {
-      ic.innerHTML = `<div class="empty">Kein Treffer gefunden. Du kannst den Titel später über + selbst suchen.</div><button class="btn" data-skip style="width:100%;margin-top:10px">Überspringen</button>`;
+      ic.innerHTML = `<div class="empty">${netErr ? 'TMDB ist nicht erreichbar. Prüfe die Internetverbindung und tippe auf «Suchen».' : 'Kein Treffer gefunden. Versuch es mit einer anderen Schreibweise, zum Beispiel dem englischen Titel.'}</div>${own}<button class="btn" data-skip style="width:100%;margin-top:10px">Überspringen</button>`;
     } else {
       const exists = items.get(`${x.media_type}:${x.id}`);
-      ic.innerHTML = `<div class="res" style="margin-top:10px">${poster(x.poster_path, 'w154')}<div class="t"><b>${esc(x.title || x.name)}</b>
+      ic.innerHTML = `${fuzzy ? '<div class="fine" style="color:var(--or2);margin-top:8px">Nicht genau gefunden. Stimmt dieser Vorschlag?</div>' : ''}<div class="res" style="margin-top:10px">${poster(x.poster_path, 'w154')}<div class="t"><b>${esc(x.title || x.name)}</b>
         <div class="fine">${esc((x.release_date || x.first_air_date || '').slice(0, 4))} · ${x.media_type === 'movie' ? 'Film' : 'Serie'}</div>
-        <span class="badge or">${STATUS[e.status]}${e.seasons.length ? ' · S' + e.seasons.join(', ') : e.allSeasons ? ' · alle Staffeln' : ''}${e.rewatch ? ' · Rewatch' : ''}</span>
+        <span class="badge or">${STATUS[e.status]}${e.seasons.length ? ' · S' + e.seasons.join(', ') : e.allSeasons ? ' · alle Staffeln' : ''}${e.upto ? ' · bis Folge ' + e.upto : ''}${e.rewatch ? ' · Rewatch' : ''}</span>
         ${exists ? '<div class="fine" style="color:var(--or2)">Schon in deiner Liste, wird aktualisiert.</div>' : ''}</div></div>
-        ${results.length > 1 ? `<details style="margin-top:8px"><summary class="fine">Falscher Treffer? Andere Ergebnisse (${results.length - 1})</summary>${results.map((r, i) => i === pick ? '' : `<button class="res" data-pick="${i}">${poster(r.poster_path, 'w92')}<div class="t"><b>${esc(r.title || r.name)}</b><div class="fine">${esc((r.release_date || r.first_air_date || '').slice(0, 4))} · ${r.media_type === 'movie' ? 'Film' : 'Serie'}</div></div></button>`).join('')}</details>` : ''}
+        <details style="margin-top:8px"><summary class="fine">Falscher Treffer? ${results.length > 1 ? `Andere Ergebnisse (${results.length - 1})` : 'Anders suchen'}</summary>${results.map((r, i) => i === pick ? '' : `<button class="res" data-pick="${i}">${poster(r.poster_path, 'w92')}<div class="t"><b>${esc(r.title || r.name)}</b><div class="fine">${esc((r.release_date || r.first_air_date || '').slice(0, 4))} · ${r.media_type === 'movie' ? 'Film' : 'Serie'}</div></div></button>`).join('')}${own}</details>
         ${e.status === 'seen' ? `<div class="lbl">Deine Bewertung</div><div id="irt">${ratingHtml(rating)}</div>` : ''}
         <button class="btn pri" data-take style="width:100%;margin-top:12px">Übernehmen und weiter</button>
         <div class="row2" style="margin-top:8px"><button class="btn" data-skip>Überspringen</button><button class="btn" data-pause>Pause</button></div>`;
       if (e.status === 'seen') bindRating($('#irt', el), v => { rating = v; });
     }
+    const iq = $('#iq', ic); if (iq) iq.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('[data-again]', ic).click(); } };
     ic.onclick = async ev => {
       const b = ev.target.closest('button');
       if (!b) return;
       if (b.dataset.pick) { pick = +b.dataset.pick; draw(); }
+      else if ('again' in b.dataset) { const q = ($('#iq', ic).value || '').trim() || e.query; b.disabled = true; b.textContent = 'Suche…'; await search(e, q); }
       else if ('skip' in b.dataset) { st.pos++; await saveImport(st); step(); }
       else if ('pause' in b.dataset) { closeSheet(el); renderView(); toast('Import pausiert. Weiter geht es in den Einstellungen.', null, null, 4000); }
       else if ('take' in b.dataset) { b.disabled = true; await take(e, x); st.pos++; st.done++; await saveImport(st); step(); }
@@ -2093,6 +2144,21 @@ function openImportRun() {
     else if (e.exceptLast) it.seasonsSeen = nums.slice(0, -1);
     else if (e.seasons.length) it.seasonsSeen = [...new Set(e.seasons)].sort((a, b) => a - b);
     for (const n of it.seasonsSeen || []) markEps(it, n);
+    if (e.upto && it.media === 'tv') {
+      // Folgen durchgehend gezählt: ganze Staffeln abhaken, die letzte nur bis zur genannten Folge
+      let left = e.upto; const seen = [], eps = {};
+      for (const ss of [...(it.seasons || [])].sort((a, b) => a.n - b.n)) {
+        const a = airedEps(it, ss.n);
+        if (left <= 0) break;
+        if (!a) continue;
+        seen.push(ss.n); eps[ss.n] = Math.min(left, a); left -= a;
+      }
+      if (seen.length) {
+        it.seasonsSeen = seen; it.epsSeen = eps; it.epsConfirmed = true; it.seasonsNone = false;
+        if (e.status === 'seen' && seen.some(n => eps[n] < airedEps(it, n))) it.status = 'watching';
+      }
+    }
+    if (e.note && !it.note) it.note = e.note;
     if (e.rewatch) it.rewatch = true;
     if (e.filmOf) {
       const ser = [...items.values()].find(s => s.media === 'tv' && (norm(s.title).startsWith(norm(e.filmOf)) || norm(e.filmOf).startsWith(norm(s.title))));
